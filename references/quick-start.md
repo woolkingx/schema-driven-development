@@ -1,199 +1,150 @@
-# Schema-Driven Development - Quick Start
+# Quick Start
 
-## 🚀 5分鐘快速開始
+JSON Schema is an Object DSL. Write a class definition in it. Use it directly as an object.
 
-### Step 1: 創建第一個 Schema (2分鐘)
+---
 
-```bash
-mkdir -p schemas/v1 examples
-```
+## Step 1: Write the Schema
 
-**schemas/v1/user.schema.json**:
+One file. State + behavior logic + test intent + semantic context — all in one DSL.
+
+**schemas/user.schema.json**:
 ```json
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "User",
   "type": "object",
+
   "properties": {
-    "email": {
-      "type": "string",
-      "format": "email"
-    },
-    "name": {
-      "type": "string",
-      "minLength": 1
+    "email": {"type": "string", "format": "email"},
+    "age":   {"type": "integer", "minimum": 0},
+    "roles": {
+      "type": "array",
+      "items": {"enum": ["admin", "user", "guest"]},
+      "minItems": 1,
+      "uniqueItems": true
     }
   },
-  "required": ["email", "name"],
-  "additionalProperties": false
-}
-```
+  "required": ["email", "roles"],
 
-**examples/user.valid.json**:
-```json
-{
-  "email": "alice@example.com",
-  "name": "Alice"
-}
-```
-
-### Step 2: Rust 專案設置 (1分鐘)
-
-```bash
-cargo new my-api
-cd my-api
-```
-
-**Cargo.toml**:
-```toml
-[dependencies]
-serde_json = "1.0"
-jsonschema = "0.26"
-lazy_static = "1.4"
-```
-
-### Step 3: 實現驗證 (2分鐘)
-
-**src/main.rs**:
-```rust
-use jsonschema::JSONSchema;
-use serde_json::{json, Value};
-use lazy_static::lazy_static;
-
-lazy_static! {
-    static ref USER_SCHEMA: JSONSchema = {
-        let schema = json!({
-            "type": "object",
-            "properties": {
-                "email": {"type": "string", "format": "email"},
-                "name": {"type": "string", "minLength": 1}
-            },
-            "required": ["email", "name"],
-            "additionalProperties": false
-        });
-        JSONSchema::compile(&schema).unwrap()
-    };
-}
-
-fn main() {
-    // ✅ Valid user
-    let valid_user = json!({
-        "email": "alice@example.com",
-        "name": "Alice"
-    });
-    assert!(USER_SCHEMA.is_valid(&valid_user));
-    println!("✅ Valid user accepted!");
-
-    // ❌ Invalid user (no email)
-    let invalid_user = json!({
-        "name": "Bob"
-    });
-
-    if let Err(_) = USER_SCHEMA.validate(&invalid_user) {
-        println!("❌ Invalid user rejected!");
-        for error in USER_SCHEMA.iter_errors(&invalid_user) {
-            println!("  - {}", error);
-        }
+  "x-methods": {
+    "is_adult": {
+      "properties": {"age": {"minimum": 18}}
+    },
+    "is_admin": {
+      "properties": {"roles": {"contains": {"const": "admin"}}}
     }
+  },
+
+  "x-tests": {
+    "is_adult": ["min_boundary", "below_min", "null", "valid_normal"],
+    "is_admin": ["valid_normal", "valid_edge", "missing"]
+  },
+
+  "x-docs": {
+    "intent":   "Core user entity for authentication and authorization.",
+    "category": "auth",
+    "notes":    "Email is immutable after creation."
+  }
 }
-```
-
-**運行**:
-```bash
-cargo run
-```
-
-**輸出**:
-```
-✅ Valid user accepted!
-❌ Invalid user rejected!
-  - "email" is a required property
 ```
 
 ---
 
-## 🎯 下一步
+## Step 2: Use it as an Object
 
-### 1. Web API 整合
+### Python — schema2object
 
-安裝 Axum:
 ```bash
-cargo add axum tokio serde --features tokio/full,serde/derive
+pip install schema2object
 ```
 
-**src/main.rs**:
+```python
+import json
+from schema2object import ObjectTree
+
+schema = json.load(open("schemas/user.schema.json"))
+data   = {"email": "alice@example.com", "age": 30, "roles": ["admin"]}
+
+user = ObjectTree(data, schema=schema)
+
+# Dot-access state
+user.email          # "alice@example.com"
+user.age            # 30
+
+# Draft-07 logic as methods
+branch = user.one_of()          # dispatch by oneOf branch
+check  = user.if_then()         # conditional branch
+clean  = user.project()         # keep only schema-defined fields
+
+# Evaluate x-methods spec
+method_schema = user.schema.x_methods.is_adult.to_dict()
+check = ObjectTree(user.to_dict(), schema=method_schema)
+check.validate()    # True — age >= 18
+```
+
+Full reference: `references/python/schema2object.md`
+
+---
+
+### Rust — schema-value
+
+```toml
+# Cargo.toml
+schema-value = { path = "schema-value" }
+serde_json = "1"
+```
+
 ```rust
-use axum::{
-    routing::post,
-    extract::Json,
-    http::StatusCode,
-    Router,
-};
-use serde_json::Value;
-use lazy_static::lazy_static;
-use jsonschema::JSONSchema;
+use schema_value::SchemaValue;
+use serde_json::{json, Value};
+use std::fs;
 
-lazy_static! {
-    static ref USER_SCHEMA: JSONSchema = {
-        let schema_str = include_str!("../schemas/v1/user.schema.json");
-        let schema: Value = serde_json::from_str(schema_str).unwrap();
-        JSONSchema::compile(&schema).unwrap()
-    };
-}
+fn main() {
+    let schema: Value = serde_json::from_str(
+        &fs::read_to_string("schemas/user.schema.json").unwrap()
+    ).unwrap();
 
-async fn create_user(
-    Json(payload): Json<Value>
-) -> Result<Json<Value>, (StatusCode, String)> {
-    // 驗證請求
-    USER_SCHEMA.validate(&payload)
-        .map_err(|e| (
-            StatusCode::BAD_REQUEST,
-            format!("Validation failed: {}",
-                USER_SCHEMA.iter_errors(&payload)
-                    .map(|e| e.to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        ))?;
+    let data = json!({
+        "email": "alice@example.com",
+        "age": 30,
+        "roles": ["admin"]
+    });
 
-    // 業務邏輯...
-    Ok(Json(payload))
-}
+    let user = SchemaValue::new(data, schema.clone());
 
-#[tokio::main]
-async fn main() {
-    let app = Router::new()
-        .route("/api/users", post(create_user));
+    // Index access
+    assert_eq!(user["email"], json!("alice@example.com"));
 
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000")
-        .await
-        .unwrap();
+    // Draft-07 logic as methods
+    let branch = user.one_of().unwrap();   // XOR dispatch
+    let clean  = user.project().unwrap();  // SELECT schema fields
 
-    println!("🚀 Server running on http://localhost:3000");
-    axum::serve(listener, app).await.unwrap();
+    // Validate
+    user.validate().unwrap();
+
+    // Evaluate x-methods spec
+    let method_schema = schema["x-methods"]["is_adult"].clone();
+    let check = SchemaValue::new(user.as_value().clone(), method_schema);
+    check.validate().unwrap();   // age >= 18
 }
 ```
 
-**測試**:
-```bash
-# ✅ Valid request
-curl -X POST http://localhost:3000/api/users \
-  -H "Content-Type: application/json" \
-  -d '{"email": "alice@example.com", "name": "Alice"}'
+Full reference: `references/rust/schema-value.md`
 
-# ❌ Invalid request
-curl -X POST http://localhost:3000/api/users \
-  -H "Content-Type: application/json" \
-  -d '{"name": "Bob"}'
-```
+---
 
-### 2. 添加 CI/CD
+## Step 3: CI/CD — Derive Everything Else
+
+Once the schema is complete, CI/CD derives types, docs, and runs contract tests.
 
 **.github/workflows/schema-validation.yml**:
 ```yaml
 name: Schema Validation
 
-on: [push, pull_request]
+on:
+  pull_request:
+    paths: ["schemas/**"]
 
 jobs:
   validate:
@@ -201,68 +152,49 @@ jobs:
     steps:
       - uses: actions/checkout@v3
 
-      - name: Validate Schema Syntax
+      - name: Validate schema syntax
         run: |
           npm install -g ajv-cli
-          ajv compile -s schemas/v1/*.json
+          ajv compile -s schemas/*.json
 
-      - name: Validate Examples
+      - name: Validate examples
         run: |
-          ajv validate -s schemas/v1/user.schema.json -d examples/user.valid.json
+          ajv validate -s schemas/user.schema.json -d examples/user.valid.json
 
-      - name: Run Rust Tests
-        run: cargo test
+      - name: Run tests
+        run: |
+          cargo test          # Rust
+          python -m pytest    # Python
 ```
 
-### 3. 生成文檔
+Full CI/CD reference: `examples/ci-cd-workflow.yml`
 
-```bash
-# 安裝工具
-npm install -g @adobe/jsonschema2md
+---
 
-# 生成 Markdown 文檔
-jsonschema2md -d schemas/v1 -o docs/
+## What Each Layer Does
 
-# 查看生成的文檔
-cat docs/user.md
+```
+schemas/user.schema.json    →  class definition (single source of truth)
+        ↓
+  properties                →  state (fields + constraints)
+  x-methods                 →  behavior specs
+  x-tests                   →  test intent
+  x-docs                    →  semantic context
+
+        ↓ derived by toolchain + LLM
+
+  ObjectTree / SchemaValue  →  object instance (Python / Rust)
+  validate()                →  constraint enforcement
+  one_of / if_then / ...    →  Draft-07 logic as methods
+  CI/CD                     →  types, docs, contract tests
 ```
 
 ---
 
-## 📚 完整範例
+## Next Steps
 
-查看 `references/` 目錄下的完整範例:
-- `schema-registry.rs` - Schema Registry 實現
-- `api-handler.rs` - API Handler 範例
-- `contract-tests.rs` - 契約測試範例
-- `ci-cd.yml` - CI/CD 配置範例
-
----
-
-## 🎓 學習路徑
-
-1. ✅ **快速開始** (你在這裡!)
-2. 📖 閱讀主 SKILL.md 了解完整 Workflow
-3. 🔨 實現 Schema Registry Pattern
-4. 🧪 添加 Property-Based Testing
-5. 🚀 設置 CI/CD Pipeline
-6. 📊 整合 OpenAPI 文檔生成
-
----
-
-## 💡 常見問題
-
-**Q: Schema 放哪裡?**
-A: 建議放在 `schemas/vX/` 目錄,使用版本號管理。
-
-**Q: 需要生成代碼嗎?**
-A: 不需要!運行時驗證即可,這是 Schema-DD 的優勢。
-
-**Q: 前端怎麼用?**
-A: 使用 TypeScript 可以生成類型,使用 Ajv 做運行時驗證。
-
-**Q: 性能如何?**
-A: Rust jsonschema 非常快 (比 Python 快 10-100x),編譯一次可重複使用。
-
-**Q: 如何處理版本演進?**
-A: 使用 `schemas/v1/`, `schemas/v2/` 分別存放,API 支持多版本。
+- `methodology/sdd-philosophy.md` — why schema = class definition
+- `methodology/x-extensions.md` — x- extension spec
+- `references/python/schema2object.md` — full Python API
+- `references/rust/schema-value.md` — full Rust API
+- `SKILL.md` — complete development workflow

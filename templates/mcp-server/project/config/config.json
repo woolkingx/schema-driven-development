@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Config",
+  "description": "Root schema — single entry point for all configuration. $ref chains: config → runtime + protocol + tools.",
+
+  "definitions": {
+    "OutputFormat": {
+      "type": "string",
+      "enum": ["json", "md"],
+      "default": "md"
+    }
+  },
+
+  "type": "object",
+  "properties": {
+    "protocol": { "$ref": "mcp-schema.json" },
+    "runtime":  { "$ref": "runtime.schema.json" },
+    "tools":    { "$ref": "tools.json" }
+  },
+  "additionalProperties": false
+}

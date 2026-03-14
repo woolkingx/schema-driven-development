@@ -1,0 +1,5 @@
+{
+  "email": "alice@example.com",
+  "age": 30,
+  "roles": ["admin"]
+}

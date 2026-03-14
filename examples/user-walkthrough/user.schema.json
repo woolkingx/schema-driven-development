@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "User",
+  "type": "object",
+
+  "properties": {
+    "email": {
+      "type": "string",
+      "format": "email",
+      "x-docs": {
+        "intent": "Canonical identifier. Used for login and all cross-service references."
+      }
+    },
+    "age": {
+      "type": "integer",
+      "minimum": 0,
+      "x-docs": {
+        "intent": "Actual age in years.",
+        "notes": "Absence means unknown. Never default to 0."
+      }
+    },
+    "roles": {
+      "type": "array",
+      "items": { "enum": ["admin", "user", "guest"] },
+      "minItems": 1,
+      "uniqueItems": true
+    }
+  },
+  "required": ["email", "roles"],
+
+  "x-methods": {
+    "is_adult": {
+      "properties": { "age": { "minimum": 18 } }
+    },
+    "is_admin": {
+      "properties": { "roles": { "contains": { "const": "admin" } } }
+    },
+    "has_complete_profile": {
+      "allOf": [
+        { "required": ["email", "age", "roles"] },
+        { "properties": { "age": { "minimum": 0 } } }
+      ]
+    }
+  },
+
+  "x-tests": {
+    "is_adult": ["min_boundary", "below_min", "null", "valid_normal"],
+    "is_admin": ["valid_normal", "valid_edge", "missing"],
+    "has_complete_profile": ["valid_normal", "missing", "valid_edge"]
+  },
+
+  "x-docs": {
+    "intent": "Core user entity for authentication and authorization.",
+    "category": "auth",
+    "notes": "Email is immutable after creation. Role changes require audit log."
+  }
+}

@@ -1,34 +1,39 @@
 # Schema-Driven Development
 
-> The Type System Revolution: Stop wasting 70% of your time on types, focus on business logic
+> JSON Schema is an Object DSL. The ecosystem reduced it to a validator config. SDD uses it as a class definition language.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 [中文文档](./docs/zh-CN/README.md) | [日本語](./docs/ja/README.md)
 
-## 🎯 The Problem
+## The Problem
 
-**Programming has only two essentials**: Data Types (50%) + Business Logic (50%)
+A JavaScript object has state and behavior together:
 
-**Reality**: We spend 70%+ time on types, only 30% on actual business logic.
-
-**Why?** Because we define types in *code* (language-specific, scattered everywhere).
-
-**Solution**: Define types in *data* (JSON Schema - language-agnostic, single source of truth).
-
-## 💡 Core Philosophy
-
-```
-Schema = Contract = Test = Doc = Object
+```javascript
+const User = {
+  email: "alice@example.com",
+  age: 30,
+  is_adult() { return this.age >= 18 }
+}
 ```
 
-One JSON Schema file serves as:
-- ✅ **API Contract**: Frontend/backend agreement
-- ✅ **Automated Tests**: Modify schema = modify all tests
-- ✅ **Type Definitions**: Auto-generate TypeScript/Rust/Python types
-- ✅ **Documentation**: Always-correct API docs
-- ✅ **Dynamic Objects**: JSON-as-Object pattern, natural field alignment
+JSON serialization stripped the methods for transport. The ecosystem never put them back.
+Types got scattered across TypeScript interfaces, Rust structs, Python dataclasses — all duplicates of the same thing, all drifting out of sync.
+
+## Core Concept
+
+JSON Schema Draft-07 is a DSL — it has a type system, composition, logic (`allOf`/`anyOf`/`oneOf`/`not`), and control flow (`if`/`then`/`else`). The ecosystem used it only as a validator config. SDD uses the full DSL.
+
+```
+Draft-07 as DSL          →  type system + logic + composition + control flow
+What it already covers   →  state definition + method body logic
+What SDD adds            →  three namespaces: x-methods, x-tests, x-docs
+What you get             →  one JSON document = one complete class definition
+```
+
+Write the class in this DSL. Derive everything else — types, validation, tests, docs.
 
 ## 🚀 Quick Example
 
@@ -63,40 +68,57 @@ struct User { /* ... */ }
 fn validate_user() { /* ... */ }
 ```
 
-### Schema-DD Way (40 minutes)
+### Schema-DD Way
 
-**One Schema** (10 min):
+**One schema — complete class definition**:
 ```json
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "User",
   "type": "object",
+
   "properties": {
-    "id": {"type": "string"},
     "email": {"type": "string", "format": "email"},
-    "name": {"type": "string", "minLength": 1}
+    "age":   {"type": "integer", "minimum": 0},
+    "roles": {"type": "array", "items": {"enum": ["admin", "user", "guest"]}, "minItems": 1}
   },
-  "required": ["id", "email", "name"]
+  "required": ["email", "roles"],
+
+  "x-methods": {
+    "is_adult": {"properties": {"age": {"minimum": 18}}},
+    "is_admin": {"properties": {"roles": {"contains": {"const": "admin"}}}}
+  },
+
+  "x-tests": {
+    "is_adult": ["min_boundary", "below_min", "null", "valid_normal"]
+  },
+
+  "x-docs": {
+    "intent": "Core user entity for authentication and authorization.",
+    "category": "auth"
+  }
 }
 ```
 
-**Auto-Generated** (0 min):
-- ✅ TypeScript types
-- ✅ Rust validation
-- ✅ Python Pydantic models
-- ✅ Documentation
-- ✅ Storybook stories
-- ✅ Test cases
+**Use directly as an object** (Python):
+```python
+from schema2object import ObjectTree
 
-**Business Logic** (30 min):
-```typescript
-// Just focus on business logic!
-function createUser(data: User) {
-  // Your actual value-adding code here
-}
+user = ObjectTree({"email": "alice@example.com", "age": 30, "roles": ["admin"]}, schema=schema)
+user.email        # "alice@example.com"
+user.one_of()     # dispatch by oneOf branch
+user.project()    # keep only schema-defined fields
 ```
 
-**Result**: **4-5x faster**, focus on what matters!
+**Or in Rust**:
+```rust
+let user = SchemaValue::new(data, schema);
+user["email"]          // "alice@example.com"
+user.one_of()?         // XOR dispatch
+user.validate()?       // constraint enforcement
+```
+
+**Everything else is derived**: types, validation, tests, docs — from one schema.
 
 ## 🌟 Real-World Success Stories
 
@@ -134,179 +156,96 @@ function createUser(data: User) {
 
 [Details →](./case-studies/ui-component-library/)
 
-## 📚 Documentation Structure
+### Case 3: MCP Server Template
+
+**Challenge**: Build reusable MCP servers with zero hardcoded values
+
+**Solution**: `config.json` as root schema, `$ref` chain drives all runtime behavior
+
+**Results**:
+- `config.json` → `runtime.schema.json` + `mcp-schema.json` + `tools.json`
+- ObjectTree fills defaults from schema — sparse overrides only
+- 73 tests across 8 suites (schema/runtime/system/unit/edge)
+- Security hardened: path traversal blocked, ReDoS capped, CORS schema-driven
+
+**Schema drives everything**: server name, log level, port, error codes, protocol version, capabilities, CORS headers, shutdown signals, output format thresholds, even greeting strings.
+
+[Details →](./templates/mcp-server/)
+
+## Templates
+
+Production-ready starter templates built on SDD principles:
+
+| Template | Description | Tests |
+|----------|-------------|-------|
+| [mcp-server](./templates/mcp-server/) | MCP server with schema-driven dispatch, lifecycle, output formatting | 73 |
+
+Copy a template, edit `project/` directory, run. Schema handles the rest.
+
+## Documentation Structure
 
 ```
 schema-driven-development/
-├── README.md                          # You are here
-├── SKILL.md                           # Core methodology (879 lines)
+├── README.md                              # You are here
+├── SKILL.md                               # Complete development workflow
 │
-├── methodology/                       # Design patterns
-│   ├── type-system-revolution.md     # ⭐ Why 70% time on types?
-│   ├── json-as-object.md             # JSON = Object pattern
-│   └── component-library-pattern.md  # Component killer app
+├── methodology/                           # Philosophy and specs
+│   ├── sdd-philosophy.md                 # JSON Schema as Object DSL
+│   ├── x-extensions.md                   # x-methods / x-tests / x-docs spec
+│   └── type-system-revolution.md         # Type system analysis
 │
-├── references/                        # Language implementations
-│   ├── quick-start.md                # 5-minute tutorial
-│   ├── rust/
-│   │   └── jsonschema-runtime.md     # Runtime validation
-│   ├── typescript/
-│   │   └── ajv-validation.md         # Frontend validation
+├── references/                            # Language implementations
+│   ├── quick-start.md                    # Start here
 │   ├── python/
-│   └── swift/
+│   │   └── schema2object.md              # Python ObjectTree API
+│   ├── rust/
+│   │   ├── schema-value.md               # Rust SchemaValue API
+│   │   └── jsonschema-runtime.md         # External crate usage
+│   └── typescript/
+│       └── ajv-validation.md             # Frontend validation
 │
-├── examples/                          # Runnable examples
-│   ├── schema-registry.rs            # Rust Registry (260 lines)
-│   └── ci-cd-workflow.yml            # GitHub Actions (360 lines)
+├── templates/                             # Production-ready starter templates
+│   └── mcp-server/                       # MCP server (73 tests, zero hardcoded values)
 │
-├── case-studies/                      # Real projects
-│   ├── claude-tui-rs/                # Streaming events (40x)
-│   └── ui-component-library/         # Components (4-6x)
+├── examples/                              # Runnable examples
+│   ├── schema-registry.rs                # Rust Registry
+│   └── ci-cd-workflow.yml                # GitHub Actions
 │
-└── docs/
-    └── zh-CN/                         # Chinese documentation
+└── case-studies/                          # Real projects
+    ├── claude-tui-rs/                    # Streaming events
+    └── ui-component-library/             # Component library
 ```
 
-## 🎓 Learning Path
+## Learning Path
 
-### Beginner (30 minutes)
-1. Read [Quick Start](./references/quick-start.md) (5 min)
-2. Understand [Core Concept](./SKILL.md#core-concept) (10 min)
-3. Try [First Example](./examples/user-api/) (15 min)
+### Start
+1. [Quick Start](./references/quick-start.md) — write a schema, use it as an object (Python + Rust)
+2. [SDD Philosophy](./methodology/sdd-philosophy.md) — JSON Schema as Object DSL
+3. [x- Extensions](./methodology/x-extensions.md) — x-methods / x-tests / x-docs spec
 
-### Intermediate (2 hours)
-1. Study [JSON-as-Object Pattern](./methodology/json-as-object.md)
-2. Implement [Schema Registry](./examples/schema-registry.rs)
-3. Setup [CI/CD Automation](./examples/ci-cd-workflow.yml)
+### Go Deeper
+1. [SKILL.md](./SKILL.md) — complete development workflow
+2. [schema2object](./references/python/schema2object.md) — Python API reference
+3. [schema-value](./references/rust/schema-value.md) — Rust API reference
+4. [CI/CD](./examples/ci-cd-workflow.yml) — automate derivation
 
-### Advanced (1 day)
-1. Analyze [Claude TUI RS](./case-studies/claude-tui-rs/) (how 40x achieved)
-2. Study [Component Library](./case-studies/ui-component-library/)
-3. Design team collaboration workflow
+### Build Something
+1. [MCP Server Template](./templates/mcp-server/) — copy, edit schema, run
 
-## 💡 The Type System Revolution
+### Real Projects
+1. [Claude TUI RS](./case-studies/claude-tui-rs/) — 14 streaming event types
+2. [UI Component Library](./case-studies/ui-component-library/) — 50+ components
+3. [mcp-arango-mind](https://codeberg.org/woolkingx/mcp-arango-mind) — ArangoDB MCP (250+ operations)
+4. [mcp-personal-rss](https://codeberg.org/woolkingx/mcp-personal-rss) — RSS feed reader (17 actions)
 
-### Why 70% Time on Types?
-
-**Traditional Programming**:
-```
-Time Breakdown:
-  - Define types: 30-40%
-  - Write validation: 20-30%
-  - Sync types (frontend/backend): 10-15%
-  - Type-related total: 60-85%
-  - Business logic: 15-40% ← Real value!
-```
-
-**Schema-DD**:
-```
-Time Breakdown:
-  - Define schema: 10 min
-  - Auto-generate types: 0 min
-  - Auto-validation: 0 min
-  - Business logic: 30 min ← 75% of time!
-```
-
-**Revolutionary Change**:
-```
-From "types in code"     → "types in data"
-From "70% on types"      → "25% on types, 75% on logic"
-From "frontend/backend   → "single source of truth,
-      out of sync"           perfect sync"
-```
-
-[Read full analysis →](./methodology/type-system-revolution.md)
-
-## 🔧 Tech Stack
-
-### Backend (Rust)
-- `jsonschema` - JSON Schema validation (10-100x faster than Python)
-- `serde_json` - JSON processing
-- `axum` - Web framework
-- `lazy_static` - Global variables
-
-### Frontend (TypeScript)
-- `ajv` - JSON Schema validation
-- `json-schema-to-typescript` - Type generation
-
-### CI/CD
-- GitHub Actions
-- `ajv-cli` - Schema validation
-- `spectral` - Schema linting
-- `specmatic` - Contract testing
-
-### Documentation
-- `json-schema-to-markdown`
-- Swagger UI / ReDoc
-- OpenAPI Generator
-
-## 🎯 Use Cases
-
-### Perfect For
-- ✅ REST API development
-- ✅ Microservices architecture
-- ✅ Frontend/backend separation
-- ✅ Multi-team collaboration
-- ✅ UI component libraries
-- ✅ Low-code platforms
-- ✅ Enterprise applications
-
-### Not For
-- ❌ Monolithic apps (too heavy)
-- ❌ Quick prototypes (initial overhead)
-- ❌ Non-API projects
-- ❌ Fully dynamic APIs
-
-## 🤝 Contributing
-
-We welcome contributions!
+## Contributing
 
 - Report bugs
-- Suggest improvements
-- Share your success stories
-- Contribute language examples (Go, Java, C#, etc.)
-- Add real-world case studies
+- Share real-world case studies
+- Contribute language implementations (Go, Java, TypeScript, Swift)
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md)
 
-## 📄 License
+## License
 
 MIT License
-
-## 🎉 Why Schema-DD?
-
-### Traditional Pain Points
-- ❌ Frontend/backend API contracts out of sync
-- ❌ Manually writing repetitive validation tests
-- ❌ Outdated API documentation
-- ❌ Type definitions scattered everywhere
-- ❌ Difficult version evolution
-
-### Schema-DD Solutions
-- ✅ **Single Source of Truth**: One schema rules them all
-- ✅ **TDD 2.0**: Modify schema = modify all tests
-- ✅ **Runtime Validation**: Rust 10-100x faster than Python
-- ✅ **Full Automation**: CI/CD handles everything
-- ✅ **Cross-Language**: Perfect frontend/backend sync
-
-### Efficiency Gains
-- **Development Speed**: 4-10x improvement
-- **Documentation Accuracy**: 100% (auto-generated)
-- **Error Rate**: 100x reduction
-- **Maintenance Cost**: 80-90% reduction
-
----
-
-**Get Started**: [Quick Start Guide](./references/quick-start.md)
-
-**Deep Dive**: [Full Methodology (SKILL.md)](./SKILL.md)
-
-**Real Examples**: [Case Studies](./case-studies/)
-
-**Language References**: [References](./references/)
-
----
-
-Made with ❤️ by Schema-DD Community
-
-**Star ⭐ this repo if you believe in the Type System Revolution!**

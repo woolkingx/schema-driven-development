@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ExampleTools",
+  "description": "Example tool definitions. Replace with your domain.",
+
+  "definitions": {
+    "GreetInput": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "default": "World" },
+        "lang": { "type": "string", "enum": ["en", "zh", "ja"], "default": "en" }
+      },
+      "additionalProperties": false
+    },
+    "EchoInput": {
+      "type": "object",
+      "properties": {
+        "text": { "type": "string" }
+      },
+      "required": ["text"],
+      "additionalProperties": false
+    }
+  },
+
+  "tools": [
+    {
+      "name": "example",
+      "description": "Example tools to demonstrate schema-driven dispatch.",
+      "actions": [
+        {
+          "name": "greet",
+          "summary": "Generate a greeting message",
+          "inputSchema": { "$ref": "#/definitions/GreetInput" },
+          "data": {
+            "greetings": { "en": "Hello", "zh": "你好", "ja": "こんにちは" }
+          }
+        },
+        {
+          "name": "echo",
+          "summary": "Echo back the input text",
+          "inputSchema": { "$ref": "#/definitions/EchoInput" }
+        }
+      ]
+    }
+  ]
+}

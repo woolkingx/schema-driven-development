@@ -1,879 +1,434 @@
 ---
 name: schema-driven-development
-description: Schema-Driven Development (SDD) - Complete workflow for API development using JSON Schema as executable contracts. Covers schema design, runtime validation with Rust jsonschema, contract testing, CI/CD automation, and team collaboration patterns.
+description: Schema-Driven Development (SDD) - JSON Schema Draft-07 is an Object DSL. SDD uses it to write class definitions (state + behavior + test intent + semantic context), then derives everything else. Covers x- extensions, runtime validation, contract testing, CI/CD automation.
 version: 1.0.0
 tags: [schema-driven, api, json-schema, rust, contract-testing, tdd, ci-cd, workflow]
 ---
 
 # Schema-Driven Development (SDD)
 
-**TL;DR**: Schema-Driven Development is TDD 2.0 - using JSON Schema as executable specifications that serve as tests, documentation, and contracts simultaneously.
+**TL;DR**: JSON Schema Draft-07 is an Object DSL — type system, logic, composition, control flow.
+The ecosystem reduced it to a validator config. SDD uses the full DSL to write class definitions.
+Everything else (types, tests, docs, validation) is derived from it.
 
-> 修改 Schema = 修改所有測試 + 文檔 + 契約
+> JSON Schema = Object DSL. SDD writes class definitions in it. Change the schema, derive everything else.
 
-## 🎯 When to Use This Skill
+## When to Use This Skill
 
-Use this skill when:
-- Building REST APIs with clear contracts
-- Coordinating frontend and backend teams
-- Need runtime validation without code generation
-- Want single source of truth for API specifications
-- Implementing microservices with contract testing
-- Need automatic API documentation
-- Want schema-first development workflow
+Use when the task involves defining a data entity, API contract, or domain object.
 
-**Trigger phrases:**
-- "Let's use Schema-Driven Development"
-- "Start with JSON Schema"
-- "Create API contract"
-- "Schema-first approach"
-- "Contract-driven API"
+**Triggers**:
+- User describes a new entity ("we need a User model", "define an Order")
+- User asks for an API contract or data schema
+- User wants single source of truth across languages
+- User mentions schema-driven, schema-first, or SDD
+- Task requires shared types between frontend/backend/services
 
-## 🌟 Core Concept: Schema = Contract = Test = Doc = Object
+## Core Concept: JSON Schema = Object DSL
+
+JSON Schema Draft-07 is a DSL with four elements:
 
 ```
-Traditional TDD:
-  Write Test → Write Code → Test Passes
-  (Need 10+ tests for validation)
-
-Schema-DD:
-  Write Schema → Validate with Schema → Implement
-  (One schema = dozens of tests!)
-
-JSON-as-Object:
-  JSON Schema → Runtime Validation → Dynamic Object
-       ↓               ↓                    ↓
-  結構定義        確保正確          直接操作屬性/方法
+Type system    →  type, format, enum, const, minimum, maximum, pattern
+Composition    →  properties, items, definitions, $ref
+Logic          →  allOf (AND), anyOf (OR), oneOf (XOR), not (NOT)
+Control flow   →  if / then / else, dependencies
 ```
 
-**Why Schema-DD is Better:**
-- ✅ Declarative > Imperative
-- ✅ Frontend & Backend share same contract
-- ✅ Auto-generates tests/docs/types
-- ✅ Runtime validation (no code-gen needed)
-- ✅ Version control friendly (JSON)
-- ✅ **JSON-as-Object**: 天然的欄位對齊、概念對齊
+The ecosystem used this DSL only for validation — one consumer.
+SDD uses it to write complete class definitions:
 
-**JSON-as-Object Pattern** (核心優勢):
-- ✅ JSON 本身就是 object,無需轉換
-- ✅ Schema 定義結構,直接操作屬性
-- ✅ 前後端使用相同路徑 (`event.message.model`)
-- ✅ 添加欄位只需改 schema,無需改代碼
-- ✅ 一行驗證 (`validate()`) 取代 100 行手寫驗證
-
-**詳細說明**: `methodology/json-as-object.md`
-
-## 📋 Complete SDD Workflow
-
-### Phase 1: DEFINE (定義階段)
-
-**Step 1: API Design Session**
-```bash
-# Team collaboration to define API endpoints
-# Output: Initial schema draft
+```
+Draft-07 native   →  state (properties) + method body logic (allOf, oneOf, if/then)
+SDD adds          →  x-methods (method namespace)
+                     x-tests   (test namespace)
+                     x-docs    (semantic namespace)
+Result            →  one JSON document = one class definition
 ```
 
-**Step 2: Create JSON Schema**
+Toolchain and LLM both read the same document. No translation layer.
+All derived artifacts (types, tests, docs, validation) come from this single DSL source.
+
+**References:**
+- Philosophy: `methodology/sdd-philosophy.md`
+- x- extension spec: `methodology/x-extensions.md`
+
+## Agent Workflow
+
+Six phases. Each phase specifies what the agent does, what it reads, what it produces.
+
+```
+PERCEIVE → SCHEMA → VALIDATE → DERIVE → IMPLEMENT → VERIFY
+    ↑                                                    ↓
+    ←──────────────── (on failure) ─────────────────────←
+```
+
+---
+
+### Phase 1: PERCEIVE
+
+**Goal**: Understand what class the user needs.
+
+**Agent reads**:
+- User request (feature description, API endpoint, data model)
+- Existing schemas in `schemas/` (find related classes)
+- Existing codebase patterns (naming conventions, shared definitions)
+
+**Agent produces**:
+- Entity name (e.g., `User`, `Order`, `Event`)
+- Field list with types and constraints
+- Business rules that govern the entity
+- Relationships to other entities (`$ref` candidates)
+
+**Decision gate**: Confirm entity scope with user before proceeding.
+
+```
+Input:  "We need a user entity with email login and role-based access"
+Output: Entity=User, fields=[email(string,email), age(integer,>=0), roles(array,enum)],
+        rules=[email is canonical ID, roles non-empty, age optional]
+```
+
+---
+
+### Phase 2: SCHEMA
+
+**Goal**: Write the complete class definition in the Object DSL.
+
+**Agent writes** one JSON file with four sections:
+
+1. **State** — `properties` + `required` + constraints
+2. **Behavior** — `x-methods` with Draft-07 logic bodies
+3. **Test intent** — `x-tests` with scenario tags per method
+4. **Semantic context** — `x-docs` with intent, category, notes
+
+**Completeness rule**: A schema without all four sections is incomplete. Do not proceed.
+
+**Agent actions**:
+1. Create `schemas/<entity>.schema.json`
+2. Write `properties` with type constraints (`type`, `format`, `minimum`, `pattern`, etc.)
+3. Write `x-methods` — each method body is valid Draft-07 logic
+4. Write `x-tests` — select from standard scenario tags
+5. Write `x-docs` — object-level `intent` + `category` + `notes`, field-level where non-obvious
+6. Use `$ref` for shared definitions and cross-schema composition
+
+**Standard scenario tags** (for `x-tests`):
+
+| Tag | Meaning |
+|-----|---------|
+| `valid_normal` | typical valid case |
+| `valid_edge` | valid but unusual |
+| `null` | field is null |
+| `missing` | required field absent |
+| `empty` | empty string / array |
+| `min_boundary` | exactly at minimum |
+| `max_boundary` | exactly at maximum |
+| `below_min` | one step below minimum |
+| `above_max` | one step above maximum |
+| `invalid_format` | wrong format |
+
+**Output example**:
 ```json
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://api.example.com/schemas/user.json",
   "title": "User",
-  "description": "User resource for authentication system",
   "type": "object",
+
   "properties": {
-    "id": {
-      "type": "string",
-      "format": "uuid",
-      "readOnly": true
-    },
-    "email": {
-      "type": "string",
-      "format": "email"
-    },
-    "name": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 100
-    },
-    "age": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 150
-    },
-    "roles": {
-      "type": "array",
-      "items": {
-        "enum": ["admin", "user", "guest"]
-      },
-      "minItems": 1,
-      "uniqueItems": true
-    },
-    "created_at": {
-      "type": "string",
-      "format": "date-time",
-      "readOnly": true
+    "email": {"type": "string", "format": "email"},
+    "age":   {"type": "integer", "minimum": 0},
+    "roles": {"type": "array", "items": {"enum": ["admin", "user", "guest"]}, "minItems": 1, "uniqueItems": true}
+  },
+  "required": ["email", "roles"],
+
+  "x-methods": {
+    "is_adult":    {"properties": {"age": {"minimum": 18}}},
+    "is_admin":    {"properties": {"roles": {"contains": {"const": "admin"}}}},
+    "has_complete_profile": {
+      "allOf": [
+        {"required": ["email", "age", "roles"]},
+        {"properties": {"age": {"minimum": 0}}}
+      ]
     }
   },
-  "required": ["email", "name"],
-  "additionalProperties": false
-}
-```
 
-**Step 3: Store in Central Repo**
-```bash
-# Project structure
-project/
-├── schemas/
-│   ├── v1/
-│   │   ├── user.schema.json
-│   │   ├── post.schema.json
-│   │   └── comment.schema.json
-│   ├── v2/
-│   │   └── user.schema.json  # New version
-│   └── current -> v2/        # Symlink
-├── examples/
-│   ├── user.valid.json       # Valid examples
-│   └── user.invalid.json     # Invalid examples
-└── tests/
-    └── schema.test.json      # Schema meta-tests
-```
-
-### Phase 2: VALIDATE (驗證階段)
-
-**CI/CD Pipeline (GitHub Actions)**
-```yaml
-# .github/workflows/schema-validation.yml
-name: Schema Validation
-
-on:
-  pull_request:
-    paths:
-      - 'schemas/**'
-
-jobs:
-  validate-schema:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-
-      # 1. Validate schema syntax
-      - name: Validate JSON Schema Syntax
-        run: |
-          npm install -g ajv-cli
-          ajv compile -s schemas/v2/*.json
-
-      # 2. Check backward compatibility
-      - name: Check Breaking Changes
-        run: |
-          npm install -g @apidevtools/json-schema-diff
-          json-schema-diff schemas/v1/user.schema.json schemas/v2/user.schema.json
-
-      # 3. Lint schema
-      - name: Lint Schema
-        run: |
-          npm install -g @stoplight/spectral-cli
-          spectral lint schemas/**/*.json --ruleset .spectral.yml
-
-      # 4. Validate examples
-      - name: Validate Examples
-        run: |
-          ajv validate -s schemas/v2/user.schema.json -d examples/user.valid.json
-
-      # 5. Generate documentation
-      - name: Generate Docs
-        run: |
-          npx @adobe/jsonschema2md -d schemas/v2/ -o docs/
-
-      - name: Upload Docs
-        uses: actions/upload-artifact@v3
-        with:
-          name: api-docs
-          path: docs/
-```
-
-### Phase 3: IMPLEMENT - Rust Backend
-
-**Cargo.toml**
-```toml
-[dependencies]
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-jsonschema = "0.26"
-lazy_static = "1.4"
-axum = "0.7"
-tokio = { version = "1", features = ["full"] }
-```
-
-**Schema Registry Pattern**
-```rust
-// src/schema_registry.rs
-use jsonschema::JSONSchema;
-use serde_json::Value;
-use std::collections::HashMap;
-use std::sync::LazyLock;
-
-pub struct SchemaRegistry {
-    schemas: HashMap<String, JSONSchema>,
-}
-
-impl SchemaRegistry {
-    pub fn new() -> Self {
-        let mut registry = Self {
-            schemas: HashMap::new(),
-        };
-
-        // Load all schemas from directory
-        registry.load_schemas("./schemas/current");
-        registry
-    }
-
-    fn load_schemas(&mut self, path: &str) {
-        for entry in std::fs::read_dir(path).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().and_then(|s| s.to_str()) == Some("json") {
-                let name = path.file_stem().unwrap().to_str().unwrap();
-                let schema_str = std::fs::read_to_string(&path).unwrap();
-                let schema: Value = serde_json::from_str(&schema_str).unwrap();
-
-                match JSONSchema::compile(&schema) {
-                    Ok(compiled) => {
-                        self.schemas.insert(name.to_string(), compiled);
-                    }
-                    Err(e) => eprintln!("Failed to compile schema {}: {}", name, e),
-                }
-            }
-        }
-    }
-
-    pub fn validate(&self, schema_name: &str, data: &Value) -> Result<(), Vec<String>> {
-        let schema = self.schemas.get(schema_name)
-            .ok_or_else(|| vec![format!("Schema '{}' not found", schema_name)])?;
-
-        if schema.is_valid(data) {
-            Ok(())
-        } else {
-            let errors = schema.iter_errors(data)
-                .map(|e| format!("{} at {}", e, e.instance_path()))
-                .collect();
-            Err(errors)
-        }
-    }
-
-    pub fn validate_and_deserialize<T>(&self, schema_name: &str, data: &Value) -> Result<T, String>
-    where
-        T: serde::de::DeserializeOwned,
-    {
-        // 1. Schema validation
-        self.validate(schema_name, data)
-            .map_err(|errors| errors.join(", "))?;
-
-        // 2. Deserialize to Rust type
-        serde_json::from_value(data.clone())
-            .map_err(|e| format!("Deserialization failed: {}", e))
-    }
-}
-
-// Global singleton
-pub static REGISTRY: LazyLock<SchemaRegistry> = LazyLock::new(|| {
-    SchemaRegistry::new()
-});
-```
-
-**API Handler with Schema Validation**
-```rust
-// src/handlers/user.rs
-use axum::{
-    extract::Json,
-    http::StatusCode,
-    response::{IntoResponse, Response},
-};
-use serde_json::Value;
-use crate::schema_registry::REGISTRY;
-
-// Error response
-pub struct ApiError {
-    status: StatusCode,
-    message: String,
-}
-
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        (
-            self.status,
-            Json(serde_json::json!({
-                "error": self.message
-            }))
-        ).into_response()
-    }
-}
-
-// Create user endpoint
-pub async fn create_user(
-    Json(payload): Json<Value>
-) -> Result<Json<Value>, ApiError> {
-    // Step 1: Validate against schema
-    REGISTRY.validate("user", &payload)
-        .map_err(|errors| ApiError {
-            status: StatusCode::BAD_REQUEST,
-            message: format!("Validation failed: {}", errors.join(", ")),
-        })?;
-
-    // Step 2: Business logic (payload is guaranteed valid!)
-    let user_id = uuid::Uuid::new_v4();
-    let mut user = payload;
-    user["id"] = serde_json::json!(user_id);
-    user["created_at"] = serde_json::json!(chrono::Utc::now());
-
-    // Step 3: Validate response (ensure we return valid data)
-    REGISTRY.validate("user", &user)
-        .map_err(|_| ApiError {
-            status: StatusCode::INTERNAL_SERVER_ERROR,
-            message: "Response validation failed".to_string(),
-        })?;
-
-    Ok(Json(user))
-}
-
-// Update user endpoint
-pub async fn update_user(
-    Path(user_id): Path<String>,
-    Json(payload): Json<Value>
-) -> Result<Json<Value>, ApiError> {
-    // Partial update schema (different from create)
-    REGISTRY.validate("user-update", &payload)
-        .map_err(|errors| ApiError {
-            status: StatusCode::BAD_REQUEST,
-            message: format!("Validation failed: {}", errors.join(", ")),
-        })?;
-
-    // Business logic...
-    let updated_user = perform_update(user_id, payload).await?;
-
-    // Validate full response
-    REGISTRY.validate("user", &updated_user)?;
-
-    Ok(Json(updated_user))
-}
-```
-
-**Main Application**
-```rust
-// src/main.rs
-use axum::{
-    routing::{get, post, put, delete},
-    Router,
-};
-use tower_http::cors::CorsLayer;
-
-mod schema_registry;
-mod handlers;
-
-#[tokio::main]
-async fn main() {
-    // Ensure schemas are loaded at startup
-    println!("Loaded {} schemas", schema_registry::REGISTRY.schemas.len());
-
-    let app = Router::new()
-        .route("/api/users", post(handlers::user::create_user))
-        .route("/api/users/:id", get(handlers::user::get_user))
-        .route("/api/users/:id", put(handlers::user::update_user))
-        .route("/api/users/:id", delete(handlers::user::delete_user))
-        .layer(CorsLayer::permissive());
-
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000")
-        .await
-        .unwrap();
-
-    println!("Server running on http://localhost:3000");
-    axum::serve(listener, app).await.unwrap();
-}
-```
-
-### Phase 4: CONTRACT TESTING
-
-**Property-Based Testing with Schema**
-```rust
-// tests/contract_tests.rs
-use proptest::prelude::*;
-use serde_json::json;
-use crate::schema_registry::REGISTRY;
-
-proptest! {
-    #[test]
-    fn schema_rejects_invalid_emails(email in "[a-z]{5,10}") {
-        // Schema auto-tests: invalid email format
-        let data = json!({
-            "name": "Alice",
-            "email": email  // No @ sign
-        });
-
-        assert!(REGISTRY.validate("user", &data).is_err());
-    }
-
-    #[test]
-    fn schema_rejects_out_of_range_ages(age in 151..1000i32) {
-        // Schema auto-tests: age out of range
-        let data = json!({
-            "name": "Alice",
-            "email": "alice@example.com",
-            "age": age
-        });
-
-        assert!(REGISTRY.validate("user", &data).is_err());
-    }
-
-    #[test]
-    fn schema_accepts_valid_data(
-        name in "[A-Z][a-z]{2,20}",
-        age in 0..150i32
-    ) {
-        // Schema auto-tests: valid data
-        let data = json!({
-            "name": name,
-            "email": format!("{}@example.com", name.to_lowercase()),
-            "age": age,
-            "roles": ["user"]
-        });
-
-        assert!(REGISTRY.validate("user", &data).is_ok());
-    }
-}
-```
-
-**Integration Tests**
-```rust
-#[tokio::test]
-async fn test_create_user_api() {
-    let app = create_test_app();
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/users")
-                .header("content-type", "application/json")
-                .body(Body::from(r#"{
-                    "name": "Alice",
-                    "email": "alice@example.com",
-                    "age": 30,
-                    "roles": ["user"]
-                }"#))
-                .unwrap()
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::CREATED);
-
-    let body = response.into_body().collect().await.unwrap().to_bytes();
-    let user: Value = serde_json::from_slice(&body).unwrap();
-
-    // Response automatically validated by handler
-    assert!(user["id"].is_string());
-    assert_eq!(user["email"], "alice@example.com");
-}
-
-#[tokio::test]
-async fn test_invalid_request_rejected() {
-    let app = create_test_app();
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/users")
-                .header("content-type", "application/json")
-                .body(Body::from(r#"{
-                    "name": "",
-                    "email": "not-an-email"
-                }"#))
-                .unwrap()
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-}
-```
-
-### Phase 5: FRONTEND INTEGRATION
-
-**TypeScript Type Generation**
-```bash
-# Generate TypeScript types from JSON Schema
-npm install -g json-schema-to-typescript
-json-schema-to-typescript schemas/v2/user.schema.json > src/types/User.ts
-```
-
-**Generated Types**
-```typescript
-// src/types/User.ts (auto-generated)
-export interface User {
-  id?: string;
-  email: string;
-  name: string;
-  age?: number;
-  roles: ("admin" | "user" | "guest")[];
-  created_at?: string;
-}
-```
-
-**Runtime Validation (Client-Side)**
-```typescript
-// src/api/users.ts
-import Ajv from 'ajv';
-import addFormats from 'ajv-formats';
-import userSchema from '../schemas/user.schema.json';
-import type { User } from '../types/User';
-
-const ajv = new Ajv();
-addFormats(ajv);
-const validateUser = ajv.compile<User>(userSchema);
-
-export async function createUser(userData: Partial<User>): Promise<User> {
-  // Client-side validation before sending
-  if (!validateUser(userData)) {
-    throw new Error(`Validation failed: ${JSON.stringify(validateUser.errors)}`);
-  }
-
-  const response = await fetch('/api/users', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(userData),
-  });
-
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.message);
-  }
-
-  const user = await response.json();
-
-  // Validate response
-  if (!validateUser(user)) {
-    throw new Error('Server returned invalid data');
-  }
-
-  return user;
-}
-```
-
-## 🎨 Advanced Patterns
-
-### Pattern 1: Schema Composition
-
-**Base Schema**
-```json
-{
-  "$id": "https://api.example.com/schemas/base-resource.json",
-  "type": "object",
-  "properties": {
-    "id": {
-      "type": "string",
-      "format": "uuid",
-      "readOnly": true
-    },
-    "created_at": {
-      "type": "string",
-      "format": "date-time",
-      "readOnly": true
-    },
-    "updated_at": {
-      "type": "string",
-      "format": "date-time",
-      "readOnly": true
-    }
+  "x-tests": {
+    "is_adult":             ["min_boundary", "below_min", "null", "valid_normal"],
+    "is_admin":             ["valid_normal", "valid_edge", "missing"],
+    "has_complete_profile": ["valid_normal", "missing", "valid_edge"]
   },
-  "required": ["id", "created_at"]
+
+  "x-docs": {
+    "intent":   "Core user entity for authentication and authorization.",
+    "category": "auth",
+    "notes":    "Email is immutable after creation. Role changes require audit log."
+  }
 }
 ```
 
-**Extended Schema**
+---
+
+### Phase 3: VALIDATE
+
+**Goal**: Confirm the schema is syntactically valid and semantically complete.
+
+**Agent checks**:
+
+1. **Syntax** — valid Draft-07 JSON Schema
+   ```bash
+   ajv compile -s schemas/<entity>.schema.json
+   ```
+
+2. **Completeness** — all four sections present
+   - `properties` with constraints
+   - `x-methods` with Draft-07 logic bodies
+   - `x-tests` with scenario tags for every method
+   - `x-docs` with `intent` at minimum
+
+3. **Consistency** — cross-reference check
+   - Every method in `x-methods` has an entry in `x-tests`
+   - Every `$ref` resolves to an existing definition or file
+   - Field names in `x-methods` bodies exist in `properties`
+   - Scenario tags match field constraints (e.g., `min_boundary` only where `minimum` exists)
+
+4. **Examples** — validate sample data against the schema
+   ```bash
+   ajv validate -s schemas/<entity>.schema.json -d examples/<entity>.valid.json
+   ```
+
+**On failure**: Return to Phase 2 with specific errors.
+
+---
+
+### Phase 4: DERIVE
+
+**Goal**: Generate all derived artifacts from the schema.
+
+The schema is the single source of truth. Everything else is derived.
+
+**Agent derives**:
+
+| Artifact | Source | Tool |
+|----------|--------|------|
+| Language types | `properties` + `required` | Type generator (per language) |
+| Validation logic | `properties` + constraints | Schema validator library |
+| Test cases | `x-tests` + `properties` constraints | Test generator |
+| Documentation | `x-docs` + `properties` + `x-methods` | Doc generator |
+| API spec | Schema + endpoint mapping | OpenAPI bundler |
+
+**Derivation rules**:
+- Types are generated, never hand-written
+- Validation uses the schema directly at runtime (no code generation)
+- Test cases combine scenario tags with field constraints to produce concrete test data
+- Documentation extracts `x-docs.intent` for summaries, `x-docs.notes` for caveats
+
+**Test derivation example** — from `x-tests` + `properties`:
+```
+x-tests.is_adult: ["min_boundary", "below_min", "null", "valid_normal"]
+properties.age: {"type": "integer", "minimum": 0}
+x-methods.is_adult: {"properties": {"age": {"minimum": 18}}}
+
+Derived test cases:
+  min_boundary  → {"age": 18}          → method passes
+  below_min     → {"age": 17}          → method fails
+  null          → {"age": null}         → method fails
+  valid_normal  → {"age": 30}          → method passes
+```
+
+---
+
+### Phase 5: IMPLEMENT
+
+**Goal**: Write application code that consumes the schema as an object.
+
+**Agent actions**:
+
+1. **Load schema** at runtime — the schema is the program, not a config file
+2. **Instantiate as object** — use `ObjectTree` (Python) or `SchemaValue` (Rust)
+3. **Use Draft-07 logic as methods** — `validate()`, `one_of()`, `if_then()`, `project()`
+4. **Evaluate x-methods** — extract method schema, validate data against it
+5. **Validate at exchange boundaries** — request in, response out, never in business logic
+
+**Implementation pattern** (Python):
+```python
+from schema2object import ObjectTree
+import json
+
+schema = json.load(open("schemas/user.schema.json"))
+data = {"email": "alice@example.com", "age": 30, "roles": ["admin"]}
+
+user = ObjectTree(data, schema=schema)
+
+# State access
+user.email                    # "alice@example.com"
+
+# Draft-07 logic as methods
+user.validate()               # constraint enforcement
+clean = user.project()        # keep only schema-defined fields
+
+# Evaluate x-methods
+method = user.schema.x_methods.is_adult.to_dict()
+check = ObjectTree(user.to_dict(), schema=method)
+check.validate()              # True — age >= 18
+```
+
+**Implementation pattern** (Rust):
+```rust
+let user = SchemaValue::new(data, schema.clone());
+
+user["email"];                // index access
+user.validate()?;             // constraint enforcement
+user.one_of()?;               // XOR dispatch
+user.project()?;              // SELECT schema fields
+
+// Evaluate x-methods
+let method = schema["x-methods"]["is_adult"].clone();
+let check = SchemaValue::new(user.as_value().clone(), method);
+check.validate()?;            // age >= 18
+```
+
+**Exchange boundary validation**:
+```
+Request  →  validate against schema  →  reject if invalid
+                                         ↓ (valid)
+Business logic  →  no validation needed (schema guarantees structure)
+                                         ↓
+Response →  validate against schema  →  fail loud if invalid (bug in our code)
+```
+
+---
+
+### Phase 6: VERIFY
+
+**Goal**: Confirm all derived artifacts are correct and the system works end-to-end.
+
+**Agent checks**:
+
+1. **Schema validates** — `ajv compile` passes
+2. **Examples validate** — `ajv validate` against sample data passes
+3. **Derived tests pass** — run generated test cases
+4. **x-methods evaluate correctly** — each method produces expected result for test data
+5. **Exchange boundaries hold** — valid data accepted, invalid data rejected
+6. **No drift** — generated types match schema, docs match schema, tests match schema
+
+**Verification sequence**:
+```bash
+# 1. Schema syntax
+ajv compile -s schemas/*.json
+
+# 2. Examples
+ajv validate -s schemas/user.schema.json -d examples/user.valid.json
+
+# 3. Tests
+cargo test          # Rust
+python -m pytest    # Python
+
+# 4. Lint
+spectral lint schemas/**/*.json
+```
+
+**On failure**: Identify which phase broke, return to that phase.
+
+```
+Test fails on is_adult  →  check x-methods body  →  Phase 2 (fix schema)
+Type mismatch           →  check derivation       →  Phase 4 (re-derive)
+Boundary rejected       →  check validation logic →  Phase 5 (fix implementation)
+```
+
+---
+
+## Schema Composition Patterns
+
+Patterns the agent uses when building multi-entity systems.
+
+### Inheritance — `allOf` + `$ref`
+
 ```json
 {
-  "$id": "https://api.example.com/schemas/user.json",
   "allOf": [
-    { "$ref": "base-resource.json" },
+    {"$ref": "base-resource.schema.json"},
     {
-      "type": "object",
       "properties": {
-        "email": { "type": "string", "format": "email" },
-        "name": { "type": "string" }
-      },
-      "required": ["email", "name"]
+        "email": {"type": "string", "format": "email"}
+      }
     }
   ]
 }
 ```
 
-### Pattern 2: Schema Versioning
-
-```rust
-pub struct VersionedRegistry {
-    registries: HashMap<String, SchemaRegistry>,
-}
-
-impl VersionedRegistry {
-    pub fn new() -> Self {
-        let mut registries = HashMap::new();
-        registries.insert("v1".to_string(), SchemaRegistry::from_path("./schemas/v1"));
-        registries.insert("v2".to_string(), SchemaRegistry::from_path("./schemas/v2"));
-        Self { registries }
-    }
-
-    pub fn validate(&self, version: &str, schema: &str, data: &Value) -> Result<(), Vec<String>> {
-        self.registries
-            .get(version)
-            .ok_or_else(|| vec![format!("Version {} not found", version)])?
-            .validate(schema, data)
-    }
-}
-
-// API Handler
-pub async fn create_user_versioned(
-    Path(version): Path<String>,  // v1 or v2
-    Json(payload): Json<Value>
-) -> Result<Json<Value>, ApiError> {
-    VERSIONED_REGISTRY.validate(&version, "user", &payload)?;
-    // ...
-}
-```
-
-### Pattern 3: Schema Hot Reload
-
-```rust
-use notify::{Watcher, RecursiveMode, watcher};
-use std::sync::{Arc, RwLock};
-use std::time::Duration;
-
-pub struct HotReloadRegistry {
-    registry: Arc<RwLock<SchemaRegistry>>,
-}
-
-impl HotReloadRegistry {
-    pub fn new(path: &str) -> Self {
-        let registry = Arc::new(RwLock::new(SchemaRegistry::from_path(path)));
-
-        // Watch for file changes
-        let registry_clone = Arc::clone(&registry);
-        let path_clone = path.to_string();
-
-        std::thread::spawn(move || {
-            let (tx, rx) = std::sync::mpsc::channel();
-            let mut watcher = watcher(tx, Duration::from_secs(1)).unwrap();
-            watcher.watch(&path_clone, RecursiveMode::Recursive).unwrap();
-
-            loop {
-                match rx.recv() {
-                    Ok(_) => {
-                        println!("Schema changed, reloading...");
-                        let new_registry = SchemaRegistry::from_path(&path_clone);
-                        *registry_clone.write().unwrap() = new_registry;
-                    }
-                    Err(e) => eprintln!("Watch error: {}", e),
-                }
-            }
-        });
-
-        Self { registry }
-    }
-
-    pub fn validate(&self, schema_name: &str, data: &Value) -> Result<(), Vec<String>> {
-        self.registry.read().unwrap().validate(schema_name, data)
-    }
-}
-```
-
-## 🛠️ Tool Integration
-
-### OpenAPI Integration
-
-```bash
-# Convert JSON Schemas to OpenAPI
-npm install -g @apidevtools/swagger-cli
-
-# Generate OpenAPI spec
-cat > openapi.yaml <<EOF
-openapi: 3.0.0
-info:
-  title: My API
-  version: 2.0.0
-paths:
-  /users:
-    post:
-      requestBody:
-        content:
-          application/json:
-            schema:
-              \$ref: './schemas/v2/user.schema.json'
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                \$ref: './schemas/v2/user.schema.json'
-EOF
-
-# Bundle into single file
-swagger-cli bundle openapi.yaml --outfile dist/openapi.json
-```
-
-### Documentation Generation
-
-```bash
-# Generate beautiful docs from OpenAPI
-npx @redocly/cli build-docs dist/openapi.json --output docs/index.html
-
-# Or use RapiDoc
-npm install rapidoc
-```
-
-### Mock Server
-
-```bash
-# Generate mock server from schemas
-npm install -g @stoplight/prism-cli
-
-# Run mock server
-prism mock dist/openapi.json
-# Mock server running at http://localhost:4010
-```
-
-## 📊 Best Practices
-
-### 1. Schema Organization
-
-```
-schemas/
-├── common/               # Shared schemas
-│   ├── error.json
-│   ├── pagination.json
-│   └── base-resource.json
-├── v1/                   # Version 1
-│   ├── user.json
-│   └── post.json
-├── v2/                   # Version 2 (with changes)
-│   ├── user.json        # Modified
-│   └── post.json
-│   └── comment.json     # New resource
-└── current -> v2/       # Symlink to latest
-```
-
-### 2. Schema Naming Conventions
+### Polymorphism — `oneOf` dispatch
 
 ```json
 {
-  "$id": "https://api.example.com/schemas/user.json",
-  "title": "User",
-  "description": "User resource for authentication system",
+  "oneOf": [
+    {"properties": {"type": {"const": "admin"}, "permissions": {"type": "array"}}},
+    {"properties": {"type": {"const": "guest"}, "expires_at": {"type": "string", "format": "date-time"}}}
+  ]
+}
+```
 
-  "definitions": {
-    "CreateUserRequest": {},
-    "UpdateUserRequest": {},
-    "UserResponse": {}
+### Cross-schema reference
+
+```json
+{
+  "properties": {
+    "author": {"$ref": "user.schema.json"},
+    "tags":   {"type": "array", "items": {"$ref": "tag.schema.json"}}
   }
 }
 ```
 
-### 3. Error Handling
+---
 
-```rust
-pub enum SchemaError {
-    ValidationFailed(Vec<String>),
-    SchemaNotFound(String),
-    InvalidSchema(String),
-}
+## Project Structure
 
-impl IntoResponse for SchemaError {
-    fn into_response(self) -> Response {
-        let (status, message) = match self {
-            SchemaError::ValidationFailed(errors) => (
-                StatusCode::BAD_REQUEST,
-                json!({
-                    "error": "Validation failed",
-                    "details": errors
-                })
-            ),
-            SchemaError::SchemaNotFound(name) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                json!({
-                    "error": format!("Schema '{}' not found", name)
-                })
-            ),
-            SchemaError::InvalidSchema(msg) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                json!({
-                    "error": format!("Invalid schema: {}", msg)
-                })
-            ),
-        };
-
-        (status, Json(message)).into_response()
-    }
-}
+```
+project/
+├── schemas/                    # Class definitions (single source of truth)
+│   ├── user.schema.json
+│   ├── order.schema.json
+│   └── common/
+│       └── base-resource.schema.json
+├── examples/                   # Validation data
+│   ├── user.valid.json
+│   └── user.invalid.json
+└── tests/                      # Derived from x-tests
+    └── contract/
 ```
 
-### 4. Performance Optimization
+---
 
-```rust
-// Compile schemas at startup
-lazy_static! {
-    static ref USER_SCHEMA: JSONSchema = {
-        let schema = include_str!("../schemas/current/user.json");
-        let schema_value: Value = serde_json::from_str(schema).unwrap();
-        JSONSchema::compile(&schema_value).unwrap()
-    };
-}
+## Checklist
 
-// Use compiled schema (fast)
-fn validate_user(data: &Value) -> Result<(), ValidationError> {
-    if USER_SCHEMA.is_valid(data) {
-        Ok(())
-    } else {
-        Err(ValidationError::from(USER_SCHEMA.iter_errors(data)))
-    }
-}
+Before moving to implementation, the agent verifies:
+
+- [ ] Schema has `properties` with type constraints
+- [ ] Schema has `x-methods` with Draft-07 logic bodies
+- [ ] Schema has `x-tests` with scenario tags for every method
+- [ ] Schema has `x-docs` with `intent` at minimum
+- [ ] Every `$ref` resolves
+- [ ] `ajv compile` passes
+- [ ] Examples validate against schema
+- [ ] No hand-written types — all derived from schema
+
+## Summary
+
+**The workflow**:
+```
+PERCEIVE → SCHEMA → VALIDATE → DERIVE → IMPLEMENT → VERIFY
 ```
 
-## 📖 Resources
+Each phase is agent-executed. The schema is the program. Everything else is derived.
 
-### JSON Schema
-- [JSON Schema Official Site](https://json-schema.org/)
-- [Understanding JSON Schema](https://json-schema.org/understanding-json-schema/)
-- [JSON Schema Store](https://www.schemastore.org/)
+| Phase | Agent does | Produces |
+|-------|-----------|----------|
+| PERCEIVE | Read user request + existing schemas | Entity scope, field list, business rules |
+| SCHEMA | Write class definition in Object DSL | `.schema.json` with properties + x-methods + x-tests + x-docs |
+| VALIDATE | Check syntax, completeness, consistency | Pass / fail with specific errors |
+| DERIVE | Generate types, tests, docs from schema | Language types, test cases, documentation |
+| IMPLEMENT | Load schema at runtime, use as object | Application code using ObjectTree / SchemaValue |
+| VERIFY | Run all checks end-to-end | Pass / return to failed phase |
 
-### Rust Ecosystem
-- [jsonschema crate](https://docs.rs/jsonschema)
-- [serde_json](https://docs.rs/serde_json)
-- [Axum Web Framework](https://docs.rs/axum)
-
-### Tools
-- [Specmatic](https://specmatic.io/) - Contract Testing Platform
-- [Pactflow](https://pactflow.io/) - Contract Testing Service
-- [Spectral](https://stoplight.io/open-source/spectral) - JSON/YAML Linter
-
-### Examples
-- [SDD Toolkit](https://github.com/tylerburleigh/claude-sdd-toolkit)
-- [API Examples](https://github.com/OAI/OpenAPI-Specification/tree/main/examples)
-
-## 🎓 Summary
-
-Schema-Driven Development transforms API development by:
-
-1. **Single Source of Truth**: One schema → types, tests, docs
-2. **TDD 2.0**: Schema = executable specification
-3. **Runtime Validation**: No code generation needed (Rust jsonschema)
-4. **Team Collaboration**: Frontend/Backend share same contract
-5. **CI/CD Automation**: Automatic validation, testing, docs
-6. **Version Management**: Git-friendly JSON schemas
-7. **Performance**: Rust implementation = 10-100x faster validation
-
-**Start with**:
-1. Define JSON Schema
-2. Set up Schema Registry
-3. Implement runtime validation
-4. Add contract tests
-5. Automate CI/CD
-
-**Remember**: 修改 Schema = 修改一切!
+**References**:
+- `methodology/sdd-philosophy.md` — JSON Schema as Object DSL
+- `methodology/x-extensions.md` — x-methods / x-tests / x-docs spec
+- `references/quick-start.md` — write a schema, use it as an object

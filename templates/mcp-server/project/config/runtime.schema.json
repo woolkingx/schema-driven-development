@@ -1,0 +1,118 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Runtime",
+  "description": "System runtime configuration. Every core module reads defaults from here.",
+
+  "definitions": {
+
+    "ServerInfo": {
+      "type": "object",
+      "properties": {
+        "name":    { "type": "string", "default": "my-server" },
+        "version": { "type": "string", "default": "0.1.0" }
+      },
+      "additionalProperties": false,
+      "default": { "name": "my-server", "version": "0.1.0" }
+    },
+
+    "LogLevel": {
+      "type": "string",
+      "enum": ["silent", "info", "debug"],
+      "default": "info"
+    },
+
+    "LogConfig": {
+      "type": "object",
+      "properties": {
+        "level":              { "$ref": "#/definitions/LogLevel" },
+        "auditFile":          { "type": "string", "description": "Path to structured JSON audit log. Omit to disable." },
+        "logPurgeMs":         { "type": "integer", "minimum": 1000, "default": 300000, "description": "Purge stale request logs after this many ms" },
+        "maxTrackedRequests": { "type": "integer", "minimum": 10, "default": 100 }
+      },
+      "additionalProperties": false,
+      "default": { "level": "info", "logPurgeMs": 300000, "maxTrackedRequests": 100 }
+    },
+
+    "TransportType": {
+      "type": "string",
+      "enum": ["stdio", "sse"],
+      "default": "stdio"
+    },
+
+    "TransportConfig": {
+      "type": "object",
+      "properties": {
+        "type": { "$ref": "#/definitions/TransportType" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 8000 },
+        "host": { "type": "string", "default": "127.0.0.1" }
+      },
+      "additionalProperties": false,
+      "default": { "type": "stdio", "port": 8000, "host": "127.0.0.1" }
+    },
+
+    "OutputConfig": {
+      "type": "object",
+      "properties": {
+        "format": { "$ref": "config.json#/definitions/OutputFormat" },
+        "tableMaxColumns": { "type": "integer", "minimum": 1, "default": 6 },
+        "tableMaxCellLength": { "type": "integer", "minimum": 10, "default": 120 }
+      },
+      "additionalProperties": false,
+      "default": { "format": "md", "tableMaxColumns": 6, "tableMaxCellLength": 120 }
+    },
+
+    "HttpConfig": {
+      "type": "object",
+      "properties": {
+        "timeout":     { "type": "integer", "minimum": 0, "default": 15000, "description": "HTTP request timeout in ms" },
+        "maxBodySize": { "type": "integer", "minimum": 1024, "default": 1048576, "description": "Max POST body in bytes" },
+        "userAgent":   { "type": "string", "default": "schema-dd/1.0" }
+      },
+      "additionalProperties": false,
+      "default": { "timeout": 15000, "maxBodySize": 1048576, "userAgent": "schema-dd/1.0" }
+    },
+
+    "LifecycleState": {
+      "type": "string",
+      "enum": ["init", "ready", "draining", "stopped"],
+      "default": "init"
+    },
+
+    "CorsConfig": {
+      "type": "object",
+      "properties": {
+        "allowOrigin":  { "type": "string", "default": "null" },
+        "allowMethods": { "type": "string", "default": "GET, POST, OPTIONS" },
+        "allowHeaders": { "type": "string", "default": "Content-Type" },
+        "exposeHeaders": { "type": "string", "default": "" }
+      },
+      "additionalProperties": false,
+      "default": { "allowOrigin": "null", "allowMethods": "GET, POST, OPTIONS", "allowHeaders": "Content-Type", "exposeHeaders": "" }
+    },
+
+    "LifecycleConfig": {
+      "type": "object",
+      "properties": {
+        "signals":       { "type": "array", "items": { "type": "string" }, "default": ["SIGINT", "SIGTERM"], "description": "OS signals that trigger graceful shutdown" },
+        "drainMs":       { "type": "integer", "minimum": 0, "default": 5000, "description": "Max ms to wait for in-flight requests before force exit" },
+        "exitCode":      { "type": "integer", "default": 0, "description": "Process exit code on clean shutdown" },
+        "exitOnUncaught": { "type": "boolean", "default": true, "description": "Exit on uncaught exception after logging" }
+      },
+      "additionalProperties": false,
+      "default": { "signals": ["SIGINT", "SIGTERM"], "drainMs": 5000, "exitCode": 0, "exitOnUncaught": true }
+    }
+  },
+
+  "type": "object",
+  "properties": {
+    "server":    { "$ref": "#/definitions/ServerInfo" },
+    "log":       { "$ref": "#/definitions/LogConfig" },
+    "transport": { "$ref": "#/definitions/TransportConfig" },
+    "output":    { "$ref": "#/definitions/OutputConfig" },
+    "http":      { "$ref": "#/definitions/HttpConfig" },
+    "cors":      { "$ref": "#/definitions/CorsConfig" },
+    "lifecycle": { "$ref": "#/definitions/LifecycleConfig" }
+  },
+  "additionalProperties": false,
+  "default": {}
+}
