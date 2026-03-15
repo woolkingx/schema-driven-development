@@ -5,12 +5,39 @@
 
   "definitions": {
 
+    "ProtocolVersion": {
+      "type": "string",
+      "description": "MCP protocol version this server supports.",
+      "const": "2025-03-26",
+      "default": "2025-03-26"
+    },
+
+    "ErrorCode": {
+      "type": "object",
+      "description": "JSON-RPC 2.0 standard error codes + MCP extensions.",
+      "properties": {
+        "PARSE_ERROR":      { "type": "integer", "const": -32700, "default": -32700 },
+        "INVALID_REQUEST":  { "type": "integer", "const": -32600, "default": -32600 },
+        "METHOD_NOT_FOUND": { "type": "integer", "const": -32601, "default": -32601 },
+        "INVALID_PARAMS":   { "type": "integer", "const": -32602, "default": -32602 },
+        "INTERNAL_ERROR":   { "type": "integer", "const": -32603, "default": -32603 }
+      },
+      "additionalProperties": false,
+      "default": {
+        "PARSE_ERROR": -32700, "INVALID_REQUEST": -32600,
+        "METHOD_NOT_FOUND": -32601, "INVALID_PARAMS": -32602,
+        "INTERNAL_ERROR": -32603
+      }
+    },
+
     "ServerInfo": {
       "type": "object",
+      "description": "Maps to MCP Implementation (name + version). Edit defaults for your server.",
       "properties": {
         "name":    { "type": "string", "default": "my-server" },
         "version": { "type": "string", "default": "0.1.0" }
       },
+      "required": ["name", "version"],
       "additionalProperties": false,
       "default": { "name": "my-server", "version": "0.1.0" }
     },
@@ -33,61 +60,24 @@
       "default": { "level": "info", "logPurgeMs": 300000, "maxTrackedRequests": 100 }
     },
 
-    "TransportType": {
-      "type": "string",
-      "enum": ["stdio", "sse"],
-      "default": "stdio"
-    },
-
-    "TransportConfig": {
-      "type": "object",
-      "properties": {
-        "type": { "$ref": "#/definitions/TransportType" },
-        "port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 8000 },
-        "host": { "type": "string", "default": "127.0.0.1" }
-      },
-      "additionalProperties": false,
-      "default": { "type": "stdio", "port": 8000, "host": "127.0.0.1" }
-    },
-
     "OutputConfig": {
       "type": "object",
       "properties": {
-        "format": { "$ref": "config.json#/definitions/OutputFormat" },
-        "tableMaxColumns": { "type": "integer", "minimum": 1, "default": 6 },
-        "tableMaxCellLength": { "type": "integer", "minimum": 10, "default": 120 }
+        "format":            { "$ref": "config.json#/definitions/OutputFormat" },
+        "tableMaxColumns":   { "type": "integer", "minimum": 1, "default": 6 },
+        "tableMaxCellLength": { "type": "integer", "minimum": 10, "default": 120 },
+        "fileDir":           { "type": "string", "default": "./output", "description": "Directory for file output mode" },
+        "fileNamePattern":   { "type": "string", "default": "{category}_{action}_{ts}", "description": "File naming: {category}, {action}, {ts}, {id}" },
+        "fileFormat":        { "type": "string", "enum": ["json", "md"], "default": "json", "description": "File content format when output mode is file" }
       },
       "additionalProperties": false,
-      "default": { "format": "md", "tableMaxColumns": 6, "tableMaxCellLength": 120 }
-    },
-
-    "HttpConfig": {
-      "type": "object",
-      "properties": {
-        "timeout":     { "type": "integer", "minimum": 0, "default": 15000, "description": "HTTP request timeout in ms" },
-        "maxBodySize": { "type": "integer", "minimum": 1024, "default": 1048576, "description": "Max POST body in bytes" },
-        "userAgent":   { "type": "string", "default": "schema-dd/1.0" }
-      },
-      "additionalProperties": false,
-      "default": { "timeout": 15000, "maxBodySize": 1048576, "userAgent": "schema-dd/1.0" }
+      "default": { "format": "md", "tableMaxColumns": 6, "tableMaxCellLength": 120, "fileDir": "./output", "fileNamePattern": "{category}_{action}_{ts}", "fileFormat": "json" }
     },
 
     "LifecycleState": {
       "type": "string",
       "enum": ["init", "ready", "draining", "stopped"],
       "default": "init"
-    },
-
-    "CorsConfig": {
-      "type": "object",
-      "properties": {
-        "allowOrigin":  { "type": "string", "default": "null" },
-        "allowMethods": { "type": "string", "default": "GET, POST, OPTIONS" },
-        "allowHeaders": { "type": "string", "default": "Content-Type" },
-        "exposeHeaders": { "type": "string", "default": "" }
-      },
-      "additionalProperties": false,
-      "default": { "allowOrigin": "null", "allowMethods": "GET, POST, OPTIONS", "allowHeaders": "Content-Type", "exposeHeaders": "" }
     },
 
     "LifecycleConfig": {
@@ -105,13 +95,13 @@
 
   "type": "object",
   "properties": {
-    "server":    { "$ref": "#/definitions/ServerInfo" },
-    "log":       { "$ref": "#/definitions/LogConfig" },
-    "transport": { "$ref": "#/definitions/TransportConfig" },
-    "output":    { "$ref": "#/definitions/OutputConfig" },
-    "http":      { "$ref": "#/definitions/HttpConfig" },
-    "cors":      { "$ref": "#/definitions/CorsConfig" },
-    "lifecycle": { "$ref": "#/definitions/LifecycleConfig" }
+    "protocolVersion": { "$ref": "#/definitions/ProtocolVersion" },
+    "errorCodes":      { "$ref": "#/definitions/ErrorCode" },
+    "server":          { "$ref": "#/definitions/ServerInfo" },
+    "log":             { "$ref": "#/definitions/LogConfig" },
+    "transport":       { "$ref": "transport.schema.json" },
+    "output":          { "$ref": "#/definitions/OutputConfig" },
+    "lifecycle":       { "$ref": "#/definitions/LifecycleConfig" }
   },
   "additionalProperties": false,
   "default": {}

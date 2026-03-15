@@ -2,7 +2,7 @@
 // Reads schema definitions, validates input via ObjectTree, routes to handlers.
 
 import { ObjectTree } from './schema2object.mjs'
-import { json2md } from './json2md.mjs'
+import { formatOutput } from './output.mjs'
 
 export function createDispatch(bus, toolsSchema, loader, localHandlers = {}, ctx = {}) {
   const categories = new Map()
@@ -73,10 +73,8 @@ export function createDispatch(bus, toolsSchema, loader, localHandlers = {}, ctx
 
     if (!action) {
       const list = [...cat.actions.values()].map(a => ({ name: a.name, summary: a.summary }))
-      return {
-        status: 200,
-        data: outputFormat === 'md' ? json2md(list, 0, ctx.output) : list
-      }
+      const out = formatOutput(list, outputFormat, ctx.output, { category: categoryName, action: '_list' })
+      return { status: 200, data: out.data }
     }
 
     const actionDef = cat.actions.get(action)
@@ -96,15 +94,12 @@ export function createDispatch(bus, toolsSchema, loader, localHandlers = {}, ctx
       loader.resourceOf(inputSchemaRef)
     )
 
-    const tree = new ObjectTree(rest, resolvedSchema, resolvedLoader)
-    const validated = tree.withDefaults()
+    const validated = new ObjectTree(rest, resolvedSchema, resolvedLoader).withDefaults()
     const actionCtx = { ...ctx, data: actionDef.data || {} }
-    const result = await fn(validated.toDict(), actionCtx)
+    const result = await fn(validated, actionCtx)
 
-    if (outputFormat === 'md') {
-      return { status: 200, data: json2md(result, 0, ctx.output) }
-    }
-    return { status: 200, data: result }
+    const out = formatOutput(result, outputFormat, ctx.output, { category: categoryName, action })
+    return { status: 200, data: out.data }
   })
 
   return { getToolList }

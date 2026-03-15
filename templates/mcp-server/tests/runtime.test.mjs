@@ -14,7 +14,7 @@ const mcpSchema = JSON.parse(readFileSync(join(configDir, 'mcp-schema.json'), 'u
 const rtLoader = new Loader(runtimeSchema, configDir)
 
 function makeRuntime(overrides = {}) {
-  return new ObjectTree(overrides, runtimeSchema, rtLoader).withDefaults().toDict()
+  return new ObjectTree(overrides, runtimeSchema, rtLoader).withDefaults()
 }
 
 describe('Runtime Layer', () => {
@@ -30,12 +30,16 @@ describe('Runtime Layer', () => {
     assert.equal(rt.output.format, 'md')
     assert.equal(rt.log.logPurgeMs, 300000)
     assert.equal(rt.log.maxTrackedRequests, 100)
-    assert.equal(rt.http.timeout, 15000)
-    assert.equal(rt.http.maxBodySize, 1048576)
-    assert.equal(rt.cors.allowOrigin, 'null')
-    assert.equal(rt.cors.allowMethods, 'GET, POST, OPTIONS')
-    assert.equal(rt.cors.allowHeaders, 'Content-Type')
-    assert.equal(rt.cors.exposeHeaders, '')
+    // Transport sub-config (from transport.schema.json)
+    assert.equal(rt.transport.endpoint, '/mcp')
+    assert.equal(rt.transport.session.enabled, true)
+    assert.equal(rt.transport.sse.retryMs, 3000)
+    assert.equal(rt.transport.http.maxBodySize, 1048576)
+    assert.equal(rt.transport.http.timeout, 15000)
+    assert.equal(rt.transport.cors.allowOrigin, 'null')
+    assert.equal(rt.transport.cors.allowMethods, 'GET, POST, DELETE, OPTIONS')
+    assert.equal(rt.transport.cors.allowHeaders, 'Content-Type, Accept, Mcp-Session-Id')
+    assert.equal(rt.transport.cors.exposeHeaders, 'Mcp-Session-Id')
   })
 
   it('sparse overrides merge with defaults', () => {
@@ -67,16 +71,17 @@ describe('Runtime Layer', () => {
     assert.deepEqual(rt.lifecycle.signals, ['SIGTERM'])
   })
 
-  it('ErrorCode from mcp-schema — const values', () => {
-    const codes = new ObjectTree({}, mcpSchema.definitions.ErrorCode).withDefaults().toDict()
-    assert.equal(codes.PARSE_ERROR, -32700)
-    assert.equal(codes.INVALID_REQUEST, -32600)
-    assert.equal(codes.METHOD_NOT_FOUND, -32601)
-    assert.equal(codes.INVALID_PARAMS, -32602)
-    assert.equal(codes.INTERNAL_ERROR, -32603)
+  it('ErrorCode from runtime — const values', () => {
+    const rt = makeRuntime()
+    assert.equal(rt.errorCodes.PARSE_ERROR, -32700)
+    assert.equal(rt.errorCodes.INVALID_REQUEST, -32600)
+    assert.equal(rt.errorCodes.METHOD_NOT_FOUND, -32601)
+    assert.equal(rt.errorCodes.INVALID_PARAMS, -32602)
+    assert.equal(rt.errorCodes.INTERNAL_ERROR, -32603)
   })
 
-  it('ProtocolVersion from mcp-schema', () => {
-    assert.equal(mcpSchema.definitions.ProtocolVersion.default, '2025-03-26')
+  it('ProtocolVersion from runtime', () => {
+    const rt = makeRuntime()
+    assert.equal(rt.protocolVersion, '2025-03-26')
   })
 })

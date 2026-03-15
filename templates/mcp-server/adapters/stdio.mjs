@@ -2,7 +2,7 @@
 
 import { createInterface } from 'node:readline'
 
-export function startStdio(core, errorCodes) {
+export function startStdio(core, transportConfig, errorCodes) {
   const rl = createInterface({ input: process.stdin })
 
   rl.on('line', async (line) => {

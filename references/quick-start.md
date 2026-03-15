@@ -77,10 +77,8 @@ branch = user.one_of()          # dispatch by oneOf branch
 check  = user.if_then()         # conditional branch
 clean  = user.project()         # keep only schema-defined fields
 
-# Evaluate x-methods spec
-method_schema = user.schema.x_methods.is_adult.to_dict()
-check = ObjectTree(user.to_dict(), schema=method_schema)
-check.validate()    # True — age >= 18
+# x-methods — read definition, runtime logic is yours
+user.get_extensions()   # {'x-methods': {'is_adult': {...}}, 'x-docs': {...}}
 ```
 
 Full reference: `references/python/schema2object.md`
@@ -123,10 +121,8 @@ fn main() {
     // Validate
     user.validate().unwrap();
 
-    // Evaluate x-methods spec
-    let method_schema = schema["x-methods"]["is_adult"].clone();
-    let check = SchemaValue::new(user.as_value().clone(), method_schema);
-    check.validate().unwrap();   // age >= 18
+    // x-methods — read definition, runtime logic is yours
+    // schema["x-methods"]["is_adult"] → use as you see fit
 }
 ```
 

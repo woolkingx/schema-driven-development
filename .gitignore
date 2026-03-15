@@ -47,3 +47,7 @@ target/
 
 # Claude Code
 .claude/.cache/
+
+# Cleanup / Backup
+.cleanup/
+.backup/

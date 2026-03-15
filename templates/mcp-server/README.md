@@ -10,19 +10,23 @@ Schema-driven approach: one schema root (`config.json`) connects everything via 
 
 ```
 config.json (root)
-  ├── $ref → runtime.schema.json    (server, log, transport, output, http, lifecycle, cors)
-  ├── $ref → mcp-schema.json        (protocol version, error codes, capabilities)
+  ├── $ref → runtime.schema.json    (server, log, output, lifecycle)
+  ├── $ref → transport.schema.json  (type, port, host, session, SSE, CORS, HTTP)
+  ├── $ref → mcp-schema.json        (official MCP 2025-03-26 protocol schema)
   └── $ref → tools.json             (your categories, actions, input/output definitions)
 ```
 
-ObjectTree reads the schema, fills defaults, merges your sparse overrides, returns a plain object. That object IS your runtime config.
+ObjectTree reads the schema, fills defaults, merges your sparse overrides — the instance IS your runtime config. Use it directly.
 
 ```javascript
-const rt = new ObjectTree(overrides, runtimeSchema, loader).withDefaults().toDict()
-// rt.server.name     → "my-server"   (from schema default)
-// rt.transport.type  → "stdio"       (from schema default)
-// rt.log.level       → "debug"       (from your override)
+const rt = new ObjectTree(overrides, runtimeSchema, loader).withDefaults()
+rt.server.name     // "my-server"   (from schema default)
+rt.transport.type  // "stdio"       (from schema default)
+rt.log.level       // "debug"       (from your override)
+rt.log.level = 'warn'  // setter validates against schema instantly
 ```
+
+`toDict()` is for output only — serialization, API response, writing to disk. Not for extracting data to work with.
 
 ## Project Structure
 
@@ -31,33 +35,39 @@ core/                    # Infrastructure — don't touch
   schema2object.mjs      # Loader ($ref resolver) + ObjectTree (schema → object)
   bus.mjs                # Message bus + request correlation
   dispatch.mjs           # tools.json → category → action → handler routing
+  output.mjs             # Centralized output formatting (json/md/file)
   log.mjs                # Structured logging (reads LogConfig from schema)
   lifecycle.mjs          # init → ready → draining → stopped (reads LifecycleConfig)
   errors.mjs             # Typed error hierarchy (AppError, ValidationError, etc.)
   env.mjs                # .env loader (uses process.cwd())
   json2md.mjs            # JSON → Markdown (configurable via OutputConfig schema)
 
-adapters/                # Protocol layer — don't touch
-  protocol.mjs           # MCP JSON-RPC (reads ErrorCode + ProtocolVersion + Capabilities)
+adapters/                # Transport layer — don't touch
+  transport.mjs          # MCP JSON-RPC router — all 15 spec methods + 6 notifications
   stdio.mjs              # stdin/stdout transport
-  sse.mjs                # HTTP/SSE transport (reads port/host/cors from schema)
+  sse.mjs                # Streamable HTTP transport (MCP 2025-03-26 spec)
+  cli.mjs                # CLI transport (human-friendly terminal interface)
 
 project/                 # YOUR code — edit these
   config/
     config.json          # Root schema — $ref to everything
-    runtime.schema.json  # Runtime defaults (7 sections: server, log, transport,
-                         #   output, http, lifecycle, cors)
-    mcp-schema.json      # MCP protocol constants (don't modify)
+    runtime.schema.json  # Runtime defaults (server, log, output, lifecycle,
+                         #   protocolVersion, errorCodes)
+    transport.schema.json # Transport config (type, port, host, session, SSE, CORS, HTTP)
+    mcp-schema.json      # Official MCP 2025-03-26 protocol schema (don't modify)
     tools.json           # YOUR tool categories, actions, input/output + action data
   handlers/
     example.mjs          # YOUR handler functions (one per action)
-  core.mjs               # Assembly — wire schemas + handlers together
+  core.mjs               # Assembly — wire schemas + handlers + MCP capabilities
 
 server.mjs               # Entry point — CLI args → sparse overrides → start
-tests/                   # 73 tests across 8 suites
-  schema.test.mjs        # Layer 1: $ref chain integrity, single-source definitions
+cli.mjs                  # CLI entry point — human-friendly terminal interface
+package.json             # npm scripts: start, start:sse, cli, test
+tests/                   # 98 tests across 9 suites
+  schema.test.mjs        # Layer 1: $ref chain integrity, official schema validation
   runtime.test.mjs       # Layer 2: ObjectTree defaults, overrides, protocol constants
-  system.test.mjs        # Layer 3: end-to-end JSON-RPC → response
+  system.test.mjs        # Layer 3: all 15 MCP spec methods + 6 notification builders
+  output.test.mjs        # Layer 4: json/md/file output formats, overrides, file naming
   bus.test.mjs           # Unit: message bus handler registration, send, errors
   json2md.test.mjs       # Unit: table/list rendering, omitKeys, urlKeys, dates
   errors.test.mjs        # Unit: error hierarchy, toJSON, isSafeToRetry
@@ -65,24 +75,108 @@ tests/                   # 73 tests across 8 suites
   edge.test.mjs          # Edge: missing params, parallel requests, long methods
 ```
 
+## MCP Spec Coverage
+
+All 15 MCP 2025-03-26 protocol methods are routed and handled:
+
+| Method | Status |
+|--------|--------|
+| `initialize` | Full capabilities response |
+| `notifications/initialized` | Acknowledged |
+| `ping` | Pong response |
+| `tools/list` | Schema-driven from tools.json |
+| `tools/call` | Dispatch → validate → handler |
+| `resources/list` | Stub (empty list) |
+| `resources/templates/list` | Stub (empty list) |
+| `resources/read` | Stub (not found error) |
+| `resources/subscribe` | Stub (accepted) |
+| `resources/unsubscribe` | Stub (accepted) |
+| `prompts/list` | Stub (empty list) |
+| `prompts/get` | Stub (not found error) |
+| `completion/complete` | Stub (empty completions) |
+| `logging/setLevel` | Dynamic log level change |
+| `notifications/cancelled` | In-flight request cleanup |
+
+Server→client notification builders: `notifyToolsChanged`, `notifyResourcesChanged`, `notifyResourceUpdated`, `notifyPromptsChanged`, `notifyProgress`, `notifyLog`.
+
+Capabilities declared: `tools`, `resources`, `prompts`, `logging`, `completion`.
+
 ## Quick Start
 
 ```bash
 # 1. Copy template
 cp -r templates/mcp-server my-server
 cd my-server
+npm install  # (no external deps — just sets up package.json)
 
-# 2. Run tests (73 tests, 8 suites)
-node --test tests/*.test.mjs
+# 2. Run tests (98 tests, 9 suites)
+npm test
 
-# 3. Try the example server
+# 3. Stdio transport
 echo '{"jsonrpc":"2.0","method":"initialize","id":1}' | node server.mjs
 echo '{"jsonrpc":"2.0","method":"tools/call","id":2,"params":{"name":"example","arguments":{"action":"greet","name":"World"}}}' | node server.mjs
 
-# 4. SSE mode
+# 4. Streamable HTTP transport
 node server.mjs --sse --port 3000
-curl -X POST http://localhost:3000 -d '{"jsonrpc":"2.0","method":"ping","id":1}'
+curl -X POST http://localhost:3000/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","method":"initialize","id":1,"params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}'
+
+# 5. CLI transport
+node cli.mjs                          # list tools
+node cli.mjs example                  # list actions
+node cli.mjs example greet name=World # execute action
+node cli.mjs example greet name=World --json  # JSON output
 ```
+
+## Three Transports
+
+| Transport | Entry | Use Case |
+|-----------|-------|----------|
+| **stdio** | `node server.mjs` | Claude Desktop, MCP clients |
+| **Streamable HTTP** | `node server.mjs --sse` | Web clients, multi-session |
+| **CLI** | `node cli.mjs` | Human terminal use, debugging |
+
+### Streamable HTTP (MCP 2025-03-26)
+
+Single endpoint (`/mcp`), three HTTP methods:
+- **POST**: JSON-RPC request/response
+- **GET**: SSE stream for server→client notifications
+- **DELETE**: Session termination
+
+Session management via `Mcp-Session-Id` header. CORS with MCP-specific headers. SSE keepalive heartbeat. All configurable via `transport.schema.json`.
+
+### CLI
+
+Four routing levels:
+```
+node cli.mjs                    → tools/list (all categories)
+node cli.mjs <category>         → list actions in category
+node cli.mjs <category> --help  → detailed action descriptions
+node cli.mjs <cat> <action> k=v → execute action with arguments
+```
+
+## Output Formats
+
+Every action supports three output formats via `format` parameter:
+
+| Format | Description |
+|--------|-------------|
+| `md` (default) | Markdown tables/lists — saves ~40% tokens for LLM consumers |
+| `json` | Raw JSON output |
+| `file` | Write to disk, return file path + metadata |
+
+```json
+{ "action": "forecast", "city": "Tokyo", "format": "json" }
+{ "action": "forecast", "city": "Tokyo", "format": "file" }
+```
+
+File output is configurable via `OutputConfig` in `runtime.schema.json`:
+- `fileDir`: output directory (default: `./output`)
+- `fileNamePattern`: naming template with `{category}`, `{action}`, `{ts}`, `{id}` placeholders
+- `fileFormat`: file content format — `json` or `md` (default: `json`)
+
+Global default format set in schema. Per-request override via `format` argument.
 
 ## Tutorial: Build a Weather Server
 
@@ -155,10 +249,9 @@ What this gives you for free:
 
 One exported function per action name. Receives `(validatedInput, ctx)`:
 
-- `validatedInput`: plain object with schema defaults filled
+- `validatedInput`: ObjectTree instance with schema defaults filled — destructure or use directly
 - `ctx.data`: action-specific data from `tools.json` (e.g., `apiEndpoint`)
 - `ctx.output`: output config from `runtime.schema.json` (format, table thresholds)
-- `ctx.http`: HTTP config (timeout, maxBodySize, userAgent)
 
 ```javascript
 // project/handlers/weather.mjs
@@ -208,13 +301,12 @@ import { handlers as geoHandlers } from './handlers/geo.mjs'
 const allHandlers = { ...weatherHandlers, ...geoHandlers }
 ```
 
-### Step 4: Customize Runtime (`runtime.schema.json`)
+### Step 4: Customize Runtime
 
-Edit the defaults to match your server:
+Edit `runtime.schema.json` defaults for your server:
 
 ```json
 "ServerInfo": {
-  "type": "object",
   "properties": {
     "name":    { "type": "string", "default": "weather-server" },
     "version": { "type": "string", "default": "1.0.0" }
@@ -222,9 +314,9 @@ Edit the defaults to match your server:
 }
 ```
 
-Change any default you need — log level, port, timeout, CORS origin, drain time. All in one file, all type-checked by schema.
+Edit `transport.schema.json` for transport preferences (port, CORS, session, etc.).
 
-Done. Run `node server.mjs` and you have a working MCP weather server.
+Done. Run `node server.mjs` and you have a working MCP weather server with all three transports.
 
 ## How It Works
 
@@ -234,17 +326,17 @@ Every value traces back to a schema definition. Nothing is hardcoded in code.
 
 | Value | Defined In | Used By |
 |---|---|---|
-| Server name/version | `runtime.schema.json#ServerInfo` | `protocol.mjs` → initialize response |
+| Server name/version | `runtime.schema.json#ServerInfo` | `transport.mjs` → initialize response |
 | Log level | `runtime.schema.json#LogConfig` | `log.mjs` → filter output |
-| Transport port | `runtime.schema.json#TransportConfig` | `sse.mjs` → listen |
-| Output format | `config.json#OutputFormat` | `dispatch.mjs` → json2md or raw |
+| Transport type/port | `transport.schema.json` | `sse.mjs` → listen |
+| Output format | `config.json#OutputFormat` | `output.mjs` → json/md/file |
 | Table thresholds | `runtime.schema.json#OutputConfig` | `json2md.mjs` → table vs list |
-| Error codes | `mcp-schema.json#ErrorCode` | `protocol.mjs` → error responses |
-| Protocol version | `mcp-schema.json#ProtocolVersion` | `protocol.mjs` → initialize |
-| Capabilities | `mcp-schema.json#Capabilities` | `protocol.mjs` → initialize |
-| CORS policy | `runtime.schema.json#CorsConfig` | `sse.mjs` → response headers |
+| Error codes | `runtime.schema.json#ErrorCode` | `transport.mjs` → error responses |
+| Protocol version | `runtime.schema.json#ProtocolVersion` | `transport.mjs` → initialize |
+| CORS policy | `transport.schema.json#cors` | `sse.mjs` → response headers |
+| Session config | `transport.schema.json#session` | `sse.mjs` → session management |
 | Shutdown signals | `runtime.schema.json#LifecycleConfig` | `lifecycle.mjs` → process.on |
-| Drain timeout | `runtime.schema.json#LifecycleConfig` | `lifecycle.mjs` → graceful shutdown |
+| File output | `runtime.schema.json#OutputConfig` | `output.mjs` → write to disk |
 | Greeting strings | `tools.json` action `data` | `example.mjs` → handler reads ctx.data |
 
 ### Single Definition Rule
@@ -274,63 +366,6 @@ createCore({
 
 ObjectTree deep-merges your overrides with schema defaults. Result is a complete, typed config.
 
-### Output Format
-
-Every action automatically supports `format` parameter:
-
-```json
-{ "action": "forecast", "city": "Tokyo", "format": "json" }
-{ "action": "forecast", "city": "Tokyo", "format": "md" }
-```
-
-- `md` (default): json2md converts to Markdown tables/lists — saves ~40% tokens for LLM consumers
-- `json`: raw JSON output
-
-Table rendering thresholds (`tableMaxColumns`, `tableMaxCellLength`) are configurable in `OutputConfig` schema. Global default set in schema. Per-request override via `format` argument. No code needed.
-
-### CORS (SSE Transport)
-
-CORS headers are schema-driven via `CorsConfig` in `runtime.schema.json`:
-
-```json
-"CorsConfig": {
-  "properties": {
-    "allowOrigin":  { "default": "null" },
-    "allowMethods": { "default": "GET, POST, OPTIONS" },
-    "allowHeaders": { "default": "Content-Type" },
-    "exposeHeaders": { "default": "" }
-  }
-}
-```
-
-Default `allowOrigin` is `"null"` (restrictive). Override in schema or via sparse overrides for development.
-
-### Lifecycle
-
-Schema-driven graceful shutdown:
-
-```json
-"LifecycleConfig": {
-  "properties": {
-    "signals":        { "default": ["SIGINT", "SIGTERM"] },
-    "drainMs":        { "default": 5000 },
-    "exitCode":       { "default": 0 },
-    "exitOnUncaught": { "default": true }
-  }
-}
-```
-
-State machine: `init → ready → draining → stopped`. Add your cleanup logic in `core.mjs`:
-
-```javascript
-const lifecycle = createLifecycle(rt.lifecycle, async () => {
-  await db.close()        // your cleanup
-  await cache.flush()
-})
-```
-
-Signal listeners are properly cleaned up via `lifecycle.cleanup()` — no leaks in tests or multi-instance scenarios.
-
 ### Security
 
 Built-in protections:
@@ -338,19 +373,21 @@ Built-in protections:
 - **$ref path traversal blocked**: Loader rejects `$ref` paths that escape the config directory
 - **Regex cache capped**: Pattern cache limited to 100 entries, invalid patterns caught
 - **Array DoS capped**: `uniqueItems` O(n²) check limited to 1000 elements
-- **CLI validation**: `--port` bounds-checked (1–65535), `--host` null-checked
+- **CLI validation**: `--port` bounds-checked (1-65535), `--host` null-checked
 - **Error sanitization**: Internal error details logged to stderr, generic message to callers
 - **CORS restrictive default**: `allowOrigin: "null"` by default, explicit opt-in required
+- **Session ID**: Cryptographically random via `crypto.randomBytes`
 
 ## Testing
 
-Eight test suites, 73 tests across three layers + unit + edge:
+Nine test suites, 98 tests across four layers + unit + edge:
 
 ```bash
 # By layer
-node --test tests/schema.test.mjs      # $ref chain integrity
+node --test tests/schema.test.mjs      # $ref chain, official schema validation
 node --test tests/runtime.test.mjs     # ObjectTree defaults, overrides
-node --test tests/system.test.mjs      # end-to-end JSON-RPC
+node --test tests/system.test.mjs      # all 15 MCP spec methods end-to-end
+node --test tests/output.test.mjs      # json/md/file output formats
 
 # Unit tests
 node --test tests/bus.test.mjs         # message bus
@@ -362,21 +399,7 @@ node --test tests/lifecycle.test.mjs   # state machine, signal cleanup
 node --test tests/edge.test.mjs        # missing params, parallel requests
 
 # All
-node --test tests/*.test.mjs           # 73 tests
-```
-
-When adding your own tools, add tests at the system layer:
-
-```javascript
-it('weather forecast returns 3 days by default', async () => {
-  const core = setup()
-  const res = await core.handle({
-    jsonrpc: '2.0', method: 'tools/call', id: 1,
-    params: { name: 'weather', arguments: { action: 'forecast', city: 'Tokyo' } }
-  })
-  const data = JSON.parse(res.result.content[0].text)
-  assert.equal(data.forecast.length, 3)  // schema default: days=3
-})
+npm test                               # 98 tests
 ```
 
 ## CLI Flags
@@ -385,10 +408,11 @@ All flags produce sparse overrides — schema fills the rest:
 
 ```
 node server.mjs                    # stdio, all defaults from schema
-node server.mjs --sse              # HTTP transport
+node server.mjs --sse              # Streamable HTTP transport
 node server.mjs --port 3000        # custom port (default: 8000, validated 1-65535)
 node server.mjs --host 0.0.0.0     # bind address (default: 127.0.0.1)
 node server.mjs --debug            # log level debug (default: info)
+node server.mjs --cli              # CLI transport (alternative to cli.mjs)
 ```
 
 ## Claude Desktop Integration

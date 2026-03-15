@@ -7,6 +7,7 @@ import { loadEnv } from './core/env.mjs'
 import { createCore } from './project/core.mjs'
 import { startStdio } from './adapters/stdio.mjs'
 import { startSSE } from './adapters/sse.mjs'
+import { runCLI } from './adapters/cli.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const configDir = join(__dirname, 'project', 'config')
@@ -19,6 +20,11 @@ const overrides = {}
 
 if (argv.includes('--debug')) overrides.log = { level: 'debug' }
 if (argv.includes('--sse')) overrides.transport = { type: 'sse' }
+if (argv.includes('--cli') || argv[0] === 'cli') {
+  overrides.transport = { type: 'cli' }
+  if (!overrides.log) overrides.log = { level: 'silent' }
+  else overrides.log.level = 'silent'
+}
 
 const portIdx = argv.indexOf('--port')
 if (portIdx !== -1 && argv[portIdx + 1]) {
@@ -36,9 +42,15 @@ const core = createCore({ configDir, overrides })
 const rt = core.runtime
 
 // Start transport
-const transports = { stdio: startStdio, sse: startSSE }
-const start = transports[rt.transport.type]
-if (!start) { process.stderr.write(`Unknown transport: ${rt.transport.type}\n`); process.exit(1) }
-start(core, rt.transport, rt.http, core.errorCodes, rt.cors)
-
-core.lifecycle.ready()
+if (rt.transport.type === 'cli') {
+  // CLI mode: pass remaining args after 'cli' or '--cli'
+  const cliIdx = Math.max(argv.indexOf('cli'), argv.indexOf('--cli'))
+  const cliArgs = argv.slice(cliIdx + 1).filter(a => a !== '--debug')
+  runCLI(core, cliArgs)
+} else {
+  const transports = { stdio: startStdio, sse: startSSE }
+  const start = transports[rt.transport.type]
+  if (!start) { process.stderr.write(`Unknown transport: ${rt.transport.type}\n`); process.exit(1) }
+  start(core, rt.transport, core.errorCodes)
+  core.lifecycle.ready()
+}

@@ -163,12 +163,14 @@ user.validate()?       // constraint enforcement
 **Solution**: `config.json` as root schema, `$ref` chain drives all runtime behavior
 
 **Results**:
-- `config.json` → `runtime.schema.json` + `mcp-schema.json` + `tools.json`
-- ObjectTree fills defaults from schema — sparse overrides only
-- 73 tests across 8 suites (schema/runtime/system/unit/edge)
+- Complete MCP 2025-03-26 spec coverage — all 15 protocol methods routed and handled
+- Three transports: stdio, Streamable HTTP, CLI
+- Official `mcp-schema.json` (83 definitions) — no hand-written simplification
+- Three output formats: json, md, file (write to disk)
+- 98 tests across 9 suites (schema/runtime/system/output/unit/edge)
 - Security hardened: path traversal blocked, ReDoS capped, CORS schema-driven
 
-**Schema drives everything**: server name, log level, port, error codes, protocol version, capabilities, CORS headers, shutdown signals, output format thresholds, even greeting strings.
+**Schema drives everything**: server name, log level, port, error codes, protocol version, capabilities, CORS headers, session management, shutdown signals, output format, file naming patterns.
 
 [Details →](./templates/mcp-server/)
 
@@ -178,7 +180,7 @@ Production-ready starter templates built on SDD principles:
 
 | Template | Description | Tests |
 |----------|-------------|-------|
-| [mcp-server](./templates/mcp-server/) | MCP server with schema-driven dispatch, lifecycle, output formatting | 73 |
+| [mcp-server](./templates/mcp-server/) | Complete MCP server — 3 transports, 15 spec methods, 3 output formats | 98 |
 
 Copy a template, edit `project/` directory, run. Schema handles the rest.
 
@@ -205,7 +207,7 @@ schema-driven-development/
 │       └── ajv-validation.md             # Frontend validation
 │
 ├── templates/                             # Production-ready starter templates
-│   └── mcp-server/                       # MCP server (73 tests, zero hardcoded values)
+│   └── mcp-server/                       # MCP server (98 tests, complete MCP 2025-03-26 spec)
 │
 ├── examples/                              # Runnable examples
 │   ├── schema-registry.rs                # Rust Registry

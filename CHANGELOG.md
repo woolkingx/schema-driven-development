@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 — MCP Server Template: Complete Spec
+
+### Changed
+- MCP server template upgraded to complete MCP 2025-03-26 spec coverage
+  - Official `mcp-schema.json` (83 definitions) replaces hand-written simplification
+  - All 15 protocol methods routed and handled
+  - Three transports: stdio, Streamable HTTP, CLI
+  - Three output formats: json, md, file (write to disk)
+  - Transport config separated into `transport.schema.json`
+  - 98 tests across 9 suites
+- Root README updated: template description, test counts, case study
+
 ## 0.3.0 — MCP Server Template
 
 ### Added

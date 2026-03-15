@@ -114,10 +114,8 @@ schema = {
 
 user = ObjectTree({"age": 20}, schema=schema)
 
-# Evaluate x-methods body as a sub-schema
-method_schema = user.schema.x_methods.is_adult.to_dict()
-check = ObjectTree(user.to_dict(), schema=method_schema)
-check.validate()   # True — age >= 18
+# x-methods — read definition, runtime logic is yours
+user.get_extensions()   # {'x-methods': {'is_adult': {...}}, 'x-docs': {...}}
 ```
 
 ---
@@ -175,10 +173,8 @@ student = ObjectTree({"name": "Alice", "score": 85}, schema=schema)
 student.name    # "Alice"
 student.score   # 85
 
-# Evaluate method spec
-passed_schema = student.schema.x_methods.passed.to_dict()
-result = ObjectTree(student.to_dict(), schema=passed_schema)
-result.validate()   # True
+# x-methods — read definition, runtime logic is yours
+student.get_extensions()   # {'x-methods': {'passed': {...}}, 'x-docs': {...}}
 ```
 
 ---
@@ -190,7 +186,7 @@ ObjectTree(data, *, schema=None)   # construct
 obj.key                            # dot-access field (attribute)
 obj["key"]                         # bracket-access field
 obj.get("key")                     # safe access → ObjectTree or None
-obj.to_dict()                      # back to plain dict
+obj.to_dict()                      # batch output — serialization, API response, writing to disk
 obj.validate()                     # validate against schema, raises TypeError on fail
 
 # Draft-07 logic methods

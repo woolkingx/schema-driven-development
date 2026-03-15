@@ -26,7 +26,7 @@ describe('Schema Layer', () => {
   it('config.json defines OutputFormat — single source of truth', () => {
     const fmt = configSchema.definitions.OutputFormat
     assert.ok(fmt, 'OutputFormat definition should exist')
-    assert.deepEqual(fmt.enum, ['json', 'md'])
+    assert.deepEqual(fmt.enum, ['json', 'md', 'file'])
     assert.equal(fmt.default, 'md')
   })
 
@@ -35,18 +35,36 @@ describe('Schema Layer', () => {
     assert.ok(ref.includes('config.json#/definitions/OutputFormat'))
   })
 
-  it('mcp-schema.json has ProtocolVersion and ErrorCode', () => {
-    assert.ok(mcpSchema.definitions.ProtocolVersion, 'ProtocolVersion should exist')
-    assert.equal(mcpSchema.definitions.ProtocolVersion.default, '2025-03-26')
-    assert.ok(mcpSchema.definitions.ErrorCode, 'ErrorCode should exist')
-    assert.equal(mcpSchema.definitions.ErrorCode.properties.INTERNAL_ERROR.const, -32603)
+  it('mcp-schema.json is official MCP protocol schema', () => {
+    assert.ok(mcpSchema.definitions || mcpSchema.$defs, 'should have definitions')
+    const defs = mcpSchema.definitions || mcpSchema.$defs
+    assert.ok(defs.JSONRPCRequest, 'should have JSONRPCRequest')
+    assert.ok(defs.JSONRPCResponse, 'should have JSONRPCResponse')
+    assert.ok(defs.InitializeResult, 'should have InitializeResult')
+    assert.ok(defs.ServerCapabilities, 'should have ServerCapabilities')
+    assert.ok(defs.Tool, 'should have Tool')
   })
 
-  it('runtime.schema.json has all 7 sections', () => {
+  it('runtime.schema.json has ProtocolVersion and ErrorCode', () => {
+    assert.ok(runtimeSchema.definitions.ProtocolVersion, 'ProtocolVersion should exist')
+    assert.equal(runtimeSchema.definitions.ProtocolVersion.default, '2025-03-26')
+    assert.ok(runtimeSchema.definitions.ErrorCode, 'ErrorCode should exist')
+    assert.equal(runtimeSchema.definitions.ErrorCode.properties.INTERNAL_ERROR.const, -32603)
+  })
+
+  it('runtime.schema.json has all sections', () => {
     const props = runtimeSchema.properties
-    for (const key of ['server', 'log', 'transport', 'output', 'http', 'cors', 'lifecycle']) {
+    for (const key of ['protocolVersion', 'errorCodes', 'server', 'log', 'transport', 'output', 'lifecycle']) {
       assert.ok(props[key], `runtime should have ${key}`)
       assert.ok(props[key].$ref, `${key} should be a $ref`)
+    }
+  })
+
+  it('transport.schema.json has transport sections', () => {
+    const transportSchema = JSON.parse(readFileSync(join(configDir, 'transport.schema.json'), 'utf8'))
+    const props = transportSchema.properties
+    for (const key of ['type', 'port', 'host', 'endpoint', 'session', 'sse', 'cors', 'http']) {
+      assert.ok(props[key], `transport should have ${key}`)
     }
   })
 
@@ -70,9 +88,9 @@ describe('Schema Layer', () => {
   })
 
   it('ObjectTree applies defaults from schema — no data needed', () => {
-    const tree = new ObjectTree({}, runtimeSchema.definitions.ServerInfo)
-    const obj = tree.withDefaults().toDict()
-    assert.equal(obj.name, 'my-server')
-    assert.equal(obj.version, '0.1.0')
+    const rtLoader = new Loader(runtimeSchema, configDir)
+    const rt = new ObjectTree({}, runtimeSchema, rtLoader).withDefaults()
+    assert.equal(rt.server.name, 'my-server')
+    assert.equal(rt.server.version, '0.1.0')
   })
 })

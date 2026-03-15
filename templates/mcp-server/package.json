@@ -1,0 +1,19 @@
+{
+  "name": "sdd-mcp-server",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Schema-driven MCP server template. All behavior defined by JSON Schema.",
+  "main": "server.mjs",
+  "bin": {
+    "sdd-server": "server.mjs",
+    "sdd-cli": "cli.mjs"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "start:sse": "node server.mjs --sse",
+    "cli": "node cli.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "keywords": ["mcp", "schema-driven", "json-schema"],
+  "license": "MIT"
+}

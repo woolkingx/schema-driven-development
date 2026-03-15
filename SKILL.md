@@ -245,7 +245,7 @@ Derived test cases:
 1. **Load schema** at runtime — the schema is the program, not a config file
 2. **Instantiate as object** — use `ObjectTree` (Python) or `SchemaValue` (Rust)
 3. **Use Draft-07 logic as methods** — `validate()`, `one_of()`, `if_then()`, `project()`
-4. **Evaluate x-methods** — extract method schema, validate data against it
+4. **Read x-methods** — `get_extensions()` returns x- definitions, runtime logic is yours
 5. **Validate at exchange boundaries** — request in, response out, never in business logic
 
 **Implementation pattern** (Python):
@@ -265,10 +265,8 @@ user.email                    # "alice@example.com"
 user.validate()               # constraint enforcement
 clean = user.project()        # keep only schema-defined fields
 
-# Evaluate x-methods
-method = user.schema.x_methods.is_adult.to_dict()
-check = ObjectTree(user.to_dict(), schema=method)
-check.validate()              # True — age >= 18
+# x-methods — read definition, runtime logic is yours
+user.get_extensions()   # {'x-methods': {'is_adult': {...}}, 'x-docs': {...}}
 ```
 
 **Implementation pattern** (Rust):
@@ -280,10 +278,8 @@ user.validate()?;             // constraint enforcement
 user.one_of()?;               // XOR dispatch
 user.project()?;              // SELECT schema fields
 
-// Evaluate x-methods
-let method = schema["x-methods"]["is_adult"].clone();
-let check = SchemaValue::new(user.as_value().clone(), method);
-check.validate()?;            // age >= 18
+// x-methods — read definition, runtime logic is yours
+// schema["x-methods"]["is_adult"] → use as you see fit
 ```
 
 **Exchange boundary validation**:
@@ -432,3 +428,10 @@ Each phase is agent-executed. The schema is the program. Everything else is deri
 - `methodology/sdd-philosophy.md` — JSON Schema as Object DSL
 - `methodology/x-extensions.md` — x-methods / x-tests / x-docs spec
 - `references/quick-start.md` — write a schema, use it as an object
+
+---
+
+## Templates
+
+- Domain entity: `examples/user-walkthrough/user.schema.json`
+- MCP server (full working example): `templates/mcp-server/`
