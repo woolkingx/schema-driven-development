@@ -4,6 +4,7 @@
 export function createLifecycle(lifecycleConfig, onShutdown) {
   const { signals, drainMs, exitCode, exitOnUncaught } = lifecycleConfig
   let state = 'init'
+  const startedAt = Date.now()
 
   function ready() {
     state = 'ready'
@@ -55,5 +56,5 @@ export function createLifecycle(lifecycleConfig, onShutdown) {
     }
   }
 
-  return { ready, shutdown, getState: () => state, cleanup }
+  return { ready, shutdown, getState: () => state, getStartedAt: () => startedAt, cleanup }
 }

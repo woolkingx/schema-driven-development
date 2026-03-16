@@ -1,14 +1,13 @@
 // Streamable HTTP transport — MCP spec 2025-03-26
-// Single endpoint: POST (JSON-RPC), GET (SSE stream), DELETE (session terminate)
-// All config from transport.schema.json via runtime.
+// L3: receives { handle, lifecycle, errorCodes } + transportConfig via injection.
+// No L1/L2 imports.
 
 import { createServer } from 'node:http'
 import { randomBytes } from 'node:crypto'
 
-export function startSSE(core, transportConfig, errorCodes) {
+export function startSSE({ handle, lifecycle, errorCodes }, transportConfig) {
   const { port, host, endpoint, session: sessionCfg, sse: sseCfg, cors: corsCfg, http: httpCfg } = transportConfig
 
-  // Session store: sessionId → { streams: Set<res> }
   const sessions = new Map()
 
   function generateSessionId() {
@@ -49,7 +48,6 @@ export function startSSE(core, transportConfig, errorCodes) {
   const server = createServer(async (req, res) => {
     setCors(res)
 
-    // Parse URL path
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`)
     if (url.pathname !== endpoint) {
       res.writeHead(404)
@@ -57,14 +55,12 @@ export function startSSE(core, transportConfig, errorCodes) {
       return
     }
 
-    // OPTIONS — CORS preflight
     if (req.method === 'OPTIONS') {
       res.writeHead(204)
       res.end()
       return
     }
 
-    // DELETE — terminate session
     if (req.method === 'DELETE') {
       if (!sessionCfg.enabled) {
         res.writeHead(405)
@@ -87,7 +83,6 @@ export function startSSE(core, transportConfig, errorCodes) {
       return
     }
 
-    // GET — open SSE stream for server-initiated messages
     if (req.method === 'GET') {
       const accept = req.headers['accept'] || ''
       if (!accept.includes('text/event-stream')) {
@@ -114,7 +109,6 @@ export function startSSE(core, transportConfig, errorCodes) {
       return
     }
 
-    // POST — JSON-RPC message
     if (req.method === 'POST') {
       const chunks = []
       let totalBytes = 0
@@ -141,7 +135,6 @@ export function startSSE(core, transportConfig, errorCodes) {
         return
       }
 
-      // Session validation (except initialize)
       if (sessionCfg.enabled && message.method !== 'initialize') {
         const session = getSession(req)
         if (!session) {
@@ -154,20 +147,25 @@ export function startSSE(core, transportConfig, errorCodes) {
         }
       }
 
-      // Notification or response → 202 Accepted
       if (isNotificationOrResponse(message) && message.method !== 'initialize') {
-        await core.handle(message)
+        await handle(message)
         res.writeHead(202)
         res.end()
         return
       }
 
-      // Request → handle and respond
       const accept = req.headers['accept'] || ''
-      const response = await core.handle(message)
+      const response = await handle(message)
 
-      // Initialize → create session, attach Mcp-Session-Id
       if (message.method === 'initialize' && sessionCfg.enabled && response?.result) {
+        if (sessions.size >= sessionCfg.maxSessions) {
+          res.writeHead(503, { 'Content-Type': 'application/json' })
+          res.end(JSON.stringify({
+            jsonrpc: '2.0', id: message.id || null,
+            error: { code: errorCodes.INTERNAL_ERROR, message: 'Max sessions reached' }
+          }))
+          return
+        }
         const sessionId = generateSessionId()
         sessions.set(sessionId, { streams: new Set() })
         const headers = { 'Content-Type': 'application/json', 'Mcp-Session-Id': sessionId }
@@ -176,26 +174,22 @@ export function startSSE(core, transportConfig, errorCodes) {
         return
       }
 
-      // SSE stream response if client accepts it
       if (accept.includes('text/event-stream')) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' })
         ssePrime(res)
         if (response) sseWrite(res, response)
         res.end()
       } else {
-        // Plain JSON response
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(response ? JSON.stringify(response) : '')
       }
       return
     }
 
-    // Unsupported method
     res.writeHead(405)
     res.end('Method not allowed')
   })
 
-  // Keepalive for SSE streams
   const keepAliveInterval = setInterval(() => {
     for (const session of sessions.values()) {
       for (const stream of session.streams) {
@@ -208,6 +202,5 @@ export function startSSE(core, transportConfig, errorCodes) {
     process.stderr.write(`MCP Streamable HTTP on ${host}:${port}${endpoint}\n`)
   })
 
-  // Cleanup on lifecycle stop
   server.on('close', () => clearInterval(keepAliveInterval))
 }

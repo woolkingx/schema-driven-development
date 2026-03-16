@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert'
 import {
   AppError, ValidationError, NotFoundError,
   HttpError, NetworkError, TimeoutError, isSafeToRetry
-} from '../core/errors.mjs'
+} from '../foundation/errors.mjs'
 
 describe('Error hierarchy', () => {
   it('AppError has correct name, message, code', () => {

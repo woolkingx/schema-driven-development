@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { createBus } from '../core/bus.mjs'
+import { createBus } from '../foundation/bus.mjs'
 
 describe('Bus', () => {
   it('handle registers a handler that send can call', async () => {

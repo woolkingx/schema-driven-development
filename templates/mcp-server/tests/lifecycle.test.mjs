@@ -1,6 +1,6 @@
 import { describe, it, afterEach } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { createLifecycle } from '../core/lifecycle.mjs'
+import { createLifecycle } from '../foundation/lifecycle.mjs'
 
 const baseConfig = {
   signals: ['SIGUSR2'],

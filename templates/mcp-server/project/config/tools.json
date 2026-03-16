@@ -19,10 +19,87 @@
       },
       "required": ["text"],
       "additionalProperties": false
+    },
+    "ConfigInput": {
+      "type": "object",
+      "properties": {
+        "section": {
+          "type": "string",
+          "enum": ["all", "server", "log", "output", "lifecycle", "transport"],
+          "default": "all",
+          "description": "Which config section to show. Default: all"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TestInput": {
+      "type": "object",
+      "properties": {
+        "verbose": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show full default values in results"
+        }
+      },
+      "additionalProperties": false
+    },
+    "StatusInput": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "SchemaInput": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "enum": ["runtime.schema.json", "transport.schema.json", "tools.json", "config.json", "mcp-schema.json"],
+          "default": "runtime.schema.json",
+          "description": "Schema file to inspect"
+        },
+        "definition": {
+          "type": "string",
+          "description": "Definition name to show (e.g. ServerInfo, LogConfig). Omit to list all definitions"
+        },
+        "data": {
+          "description": "Optional data to validate against the definition"
+        }
+      },
+      "additionalProperties": false
     }
   },
 
   "tools": [
+    {
+      "name": "admin",
+      "description": "Server administration: inspect config, test schema defaults.",
+      "actions": [
+        {
+          "name": "config",
+          "summary": "Show current runtime configuration",
+          "inputSchema": { "$ref": "#/definitions/ConfigInput" },
+          "x-handler": "./handlers/admin.mjs#config"
+        },
+        {
+          "name": "test",
+          "summary": "Validate schema defaults are complete and well-formed",
+          "inputSchema": { "$ref": "#/definitions/TestInput" },
+          "x-handler": "./handlers/admin.mjs#test"
+        },
+        {
+          "name": "status",
+          "summary": "Server status: lifecycle state, uptime, request count",
+          "inputSchema": { "$ref": "#/definitions/StatusInput" },
+          "x-handler": "./handlers/admin.mjs#status"
+        },
+        {
+          "name": "schema",
+          "summary": "Inspect schema definitions or validate data against a definition",
+          "inputSchema": { "$ref": "#/definitions/SchemaInput" },
+          "x-handler": "./handlers/admin.mjs#schema"
+        }
+      ]
+    },
     {
       "name": "example",
       "description": "Example tools to demonstrate schema-driven dispatch.",
@@ -31,6 +108,7 @@
           "name": "greet",
           "summary": "Generate a greeting message",
           "inputSchema": { "$ref": "#/definitions/GreetInput" },
+          "x-handler": "./handlers/example.mjs#greet",
           "data": {
             "greetings": { "en": "Hello", "zh": "你好", "ja": "こんにちは" }
           }
@@ -38,7 +116,8 @@
         {
           "name": "echo",
           "summary": "Echo back the input text",
-          "inputSchema": { "$ref": "#/definitions/EchoInput" }
+          "inputSchema": { "$ref": "#/definitions/EchoInput" },
+          "x-handler": "./handlers/example.mjs#echo"
         }
       ]
     }

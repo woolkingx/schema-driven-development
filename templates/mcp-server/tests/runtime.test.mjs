@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Loader, ObjectTree } from '../core/schema2object.mjs'
+import { Loader, ObjectTree } from '../foundation/schema2object.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const configDir = join(__dirname, '..', 'project', 'config')

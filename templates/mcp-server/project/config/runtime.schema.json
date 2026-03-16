@@ -90,6 +90,18 @@
       },
       "additionalProperties": false,
       "default": { "signals": ["SIGINT", "SIGTERM"], "drainMs": 5000, "exitCode": 0, "exitOnUncaught": true }
+    },
+
+    "ProcessConfig": {
+      "type": "object",
+      "description": "Process execution mode. Foreground for stdio/debug, daemon for background HTTP service.",
+      "properties": {
+        "mode":    { "type": "string", "enum": ["foreground", "daemon"], "default": "foreground", "description": "foreground: attached to terminal. daemon: detached background process" },
+        "pidFile": { "type": "string", "default": "./server.pid", "description": "PID file path for daemon mode" },
+        "logFile": { "type": "string", "default": "./server.log", "description": "stderr redirect for daemon mode" }
+      },
+      "additionalProperties": false,
+      "default": { "mode": "foreground", "pidFile": "./server.pid", "logFile": "./server.log" }
     }
   },
 
@@ -101,7 +113,8 @@
     "log":             { "$ref": "#/definitions/LogConfig" },
     "transport":       { "$ref": "transport.schema.json" },
     "output":          { "$ref": "#/definitions/OutputConfig" },
-    "lifecycle":       { "$ref": "#/definitions/LifecycleConfig" }
+    "lifecycle":       { "$ref": "#/definitions/LifecycleConfig" },
+    "process":         { "$ref": "#/definitions/ProcessConfig" }
   },
   "additionalProperties": false,
   "default": {}

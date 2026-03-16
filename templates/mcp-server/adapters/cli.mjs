@@ -1,16 +1,16 @@
-#!/usr/bin/env node
 // CLI adapter — direct tool invocation without JSON-RPC ceremony.
+// L3: receives { handle, lifecycle } via injection. No L1/L2 imports.
+//
 // Usage:
-//   node cli.mjs                              List all categories (tools/list)
-//   node cli.mjs example                      List actions in category
-//   node cli.mjs example --help               Detailed help per action
-//   node cli.mjs example greet                Execute with defaults
-//   node cli.mjs example greet name=Claude    Execute with args
+//   node main.mjs cli                           List all categories
+//   node main.mjs cli example                   List actions in category
+//   node main.mjs cli example --help            Detailed help per action
+//   node main.mjs cli example greet             Execute with defaults
+//   node main.mjs cli example greet name=Claude Execute with args
 
 export function runCLI(core, argv) {
   const args = argv || process.argv.slice(2)
 
-  // Separate flags from positional args
   const flags = new Set()
   const positional = []
   for (const a of args) {
@@ -26,7 +26,6 @@ export function runCLI(core, argv) {
 }
 
 async function dispatch(core, { category, action, positional, flags }) {
-  // No args → tools/list
   if (!category) {
     const res = await send(core, 'tools/list')
     for (const t of res.result.tools) {
@@ -37,7 +36,6 @@ async function dispatch(core, { category, action, positional, flags }) {
     return exit(core, 0)
   }
 
-  // <category> --help → list actions with details
   if (flags.has('help') && !action) {
     const res = await call(core, category, {})
     if (res.result?.isError) return fail(core, res)
@@ -48,7 +46,6 @@ async function dispatch(core, { category, action, positional, flags }) {
     return exit(core, 0)
   }
 
-  // <category> (no action) → list actions
   if (!action) {
     const res = await call(core, category, {})
     if (res.result?.isError) return fail(core, res)
@@ -59,7 +56,6 @@ async function dispatch(core, { category, action, positional, flags }) {
     return exit(core, 0)
   }
 
-  // <category> <action> [key=value ...] → execute
   const params = {}
   for (const arg of positional.slice(2)) {
     const eq = arg.indexOf('=')
@@ -83,7 +79,6 @@ async function dispatch(core, { category, action, positional, flags }) {
   const text = res.result?.content?.[0]?.text
   if (!text) return exit(core, 0)
 
-  // Pretty-print JSON, pass through markdown/text as-is
   try {
     const parsed = JSON.parse(text)
     process.stdout.write(JSON.stringify(parsed, null, 2) + '\n')
@@ -113,6 +108,6 @@ function fail(core, res) {
 }
 
 function exit(core, code) {
-  if (typeof core.lifecycle?.stop === 'function') core.lifecycle.stop()
+  if (typeof core.lifecycle?.cleanup === 'function') core.lifecycle.cleanup()
   process.exit(code)
 }

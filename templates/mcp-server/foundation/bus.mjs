@@ -10,9 +10,17 @@ class Bus {
     this.#handlers.set(event, fn)
   }
 
+  has(event) {
+    return this.#handlers.has(event)
+  }
+
   /** Create a new request context. Returns reqId for correlation. */
   newRequest() {
     return `req_${++this.#reqId}`
+  }
+
+  stats() {
+    return { messages: this.#msgId, requests: this.#reqId, handlers: this.#handlers.size }
   }
 
   async send(event, payload, reqId) {

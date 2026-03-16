@@ -1,5 +1,6 @@
-// MCP transport handler — routes all spec methods through message bus.
-// Message shapes from mcp-schema.json. Config from transport.schema.json + runtime.schema.json.
+// MCP protocol handler — JSON-RPC 2.0 validation + MCP method routing.
+// L2: depends on L1 (bus) only. No I/O knowledge.
+// Adapters (L3) call handle(msg) and get back a response object.
 
 function jsonrpcResult(id, result) {
   return { jsonrpc: '2.0', id, result }
@@ -13,12 +14,29 @@ function jsonrpcNotification(method, params) {
   return { jsonrpc: '2.0', method, params }
 }
 
-export function createTransport(bus, {
+/**
+ * Derive capabilities from bus handler state.
+ * Only declare capabilities for features that have handlers registered.
+ */
+function deriveCapabilities(bus) {
+  const caps = {
+    tools: { listChanged: false },
+    logging: {}
+  }
+  if (bus.has('resources/list')) {
+    caps.resources = { subscribe: bus.has('resources/subscribe'), listChanged: false }
+  }
+  if (bus.has('prompts/list')) {
+    caps.prompts = { listChanged: false }
+  }
+  return caps
+}
+
+export function createProtocol(bus, {
   toolList,
   serverInfo,
   protocolVersion,
-  errorCodes,
-  capabilities
+  errorCodes
 }) {
 
   // --- Validate incoming JSON-RPC ---
@@ -36,8 +54,8 @@ export function createTransport(bus, {
   // --- State ---
 
   let logLevel = 'info'
-  const subscriptions = new Map()  // uri → Set<reqId>
-  const inFlight = new Map()       // requestId → { cancel: () => void }
+  const subscriptions = new Map()
+  const inFlight = new Map()
 
   // --- Route incoming messages ---
 
@@ -51,7 +69,7 @@ export function createTransport(bus, {
       case 'initialize':
         return jsonrpcResult(id, {
           protocolVersion,
-          capabilities,
+          capabilities: deriveCapabilities(bus),
           serverInfo
         })
 
@@ -188,7 +206,7 @@ export function createTransport(bus, {
     }
   })
 
-  // --- Server → Client notification builders ---
+  // --- Server -> Client notification builders ---
 
   return {
     notifyToolsChanged: () => jsonrpcNotification('notifications/tools/list_changed', {}),

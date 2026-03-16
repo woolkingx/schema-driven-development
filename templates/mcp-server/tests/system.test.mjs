@@ -4,15 +4,15 @@ import { describe, it, afterEach } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createCore } from '../project/core.mjs'
+import { createCore } from './helper.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const configDir = join(__dirname, '..', 'project', 'config')
 
 let currentCore = null
 
-function setup(overrides = {}) {
-  currentCore = createCore({ configDir, overrides })
+async function setup(overrides = {}) {
+  currentCore = await createCore({ configDir, overrides })
   return currentCore
 }
 
@@ -30,7 +30,7 @@ describe('System Layer', () => {
   // ===== Lifecycle =====
 
   it('initialize returns protocolVersion + capabilities + serverInfo', async () => {
-    const core = setup({ server: { name: 'test-server', version: '9.9.9' } })
+    const core = await setup({ server: { name: 'test-server', version: '9.9.9' } })
     const res = await send(core, 'initialize')
     assert.equal(res.result.protocolVersion, '2025-03-26')
     assert.equal(res.result.serverInfo.name, 'test-server')
@@ -42,13 +42,13 @@ describe('System Layer', () => {
   })
 
   it('notifications/initialized returns null', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'notifications/initialized', {}, undefined)
     assert.equal(res, null)
   })
 
   it('ping → empty result', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'ping')
     assert.deepEqual(res.result, {})
   })
@@ -56,7 +56,7 @@ describe('System Layer', () => {
   // ===== Tools =====
 
   it('tools/list returns categories from tools.json', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'tools/list')
     assert.ok(res.result.tools.length >= 1)
     const example = res.result.tools.find(t => t.name === 'example')
@@ -67,7 +67,7 @@ describe('System Layer', () => {
   })
 
   it('tools/call greet — md format (default)', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'tools/call', {
       name: 'example', arguments: { action: 'greet', name: 'Test', lang: 'zh' }
     })
@@ -77,7 +77,7 @@ describe('System Layer', () => {
   })
 
   it('tools/call greet — json format override', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'tools/call', {
       name: 'example', arguments: { action: 'greet', name: 'JSON', format: 'json' }
     })
@@ -86,7 +86,7 @@ describe('System Layer', () => {
   })
 
   it('tools/call echo — validates required field', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'tools/call', {
       name: 'example', arguments: { action: 'echo', text: 'hello' }
     })
@@ -95,7 +95,7 @@ describe('System Layer', () => {
   })
 
   it('tools/call unknown action → error', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'tools/call', {
       name: 'example', arguments: { action: 'nonexistent' }
     })
@@ -104,7 +104,7 @@ describe('System Layer', () => {
   })
 
   it('tools/call no action → list available actions', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'tools/call', {
       name: 'example', arguments: {}
     })
@@ -117,31 +117,31 @@ describe('System Layer', () => {
   // ===== Resources =====
 
   it('resources/list → empty array (minimal server)', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'resources/list')
     assert.deepEqual(res.result.resources, [])
   })
 
   it('resources/templates/list → empty array', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'resources/templates/list')
     assert.deepEqual(res.result.resourceTemplates, [])
   })
 
   it('resources/read unknown → error in contents', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'resources/read', { uri: 'test://missing' })
     assert.ok(res.result.contents[0].text.includes('not found'))
   })
 
   it('resources/subscribe → empty result', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'resources/subscribe', { uri: 'test://foo' })
     assert.deepEqual(res.result, {})
   })
 
   it('resources/unsubscribe → empty result', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'resources/unsubscribe', { uri: 'test://foo' })
     assert.deepEqual(res.result, {})
   })
@@ -149,13 +149,13 @@ describe('System Layer', () => {
   // ===== Prompts =====
 
   it('prompts/list → empty array (minimal server)', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'prompts/list')
     assert.deepEqual(res.result.prompts, [])
   })
 
   it('prompts/get unknown → error', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'prompts/get', { name: 'missing' })
     assert.equal(res.error.code, -32602)
     assert.ok(res.error.message.includes('not found'))
@@ -164,7 +164,7 @@ describe('System Layer', () => {
   // ===== Completion =====
 
   it('completion/complete → empty values', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'completion/complete', {
       ref: { type: 'ref/prompt', name: 'test' },
       argument: { name: 'arg', value: 'val' }
@@ -175,7 +175,7 @@ describe('System Layer', () => {
   // ===== Logging =====
 
   it('logging/setLevel → empty result', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'logging/setLevel', { level: 'debug' })
     assert.deepEqual(res.result, {})
   })
@@ -183,7 +183,7 @@ describe('System Layer', () => {
   // ===== Cancellation =====
 
   it('notifications/cancelled → null (no response)', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'notifications/cancelled', {
       requestId: 'nonexistent', reason: 'test'
     }, undefined)
@@ -193,13 +193,13 @@ describe('System Layer', () => {
   // ===== Error handling =====
 
   it('unknown method → -32601', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await send(core, 'unknown/method')
     assert.equal(res.error.code, -32601)
   })
 
   it('invalid jsonrpc → error', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await core.handle({ method: 'ping', id: 9 })
     assert.ok(res.error)
     assert.equal(res.error.code, -32603)
@@ -207,21 +207,21 @@ describe('System Layer', () => {
 
   // ===== Runtime =====
 
-  it('lifecycle state transitions', () => {
-    const core = setup()
+  it('lifecycle state transitions', async () => {
+    const core = await setup()
     assert.equal(core.lifecycle.getState(), 'init')
     core.lifecycle.ready()
     assert.equal(core.lifecycle.getState(), 'ready')
   })
 
-  it('runtime accessible from core', () => {
-    const core = setup({ log: { level: 'debug' } })
+  it('runtime accessible from core', async () => {
+    const core = await setup({ log: { level: 'debug' } })
     assert.equal(core.runtime.log.level, 'debug')
     assert.equal(core.runtime.transport.type, 'stdio')
   })
 
   it('global output format from runtime schema', async () => {
-    const core = setup({ output: { format: 'json' } })
+    const core = await setup({ output: { format: 'json' } })
     const res = await send(core, 'tools/call', {
       name: 'example', arguments: { action: 'greet', name: 'Global' }
     })
@@ -231,9 +231,9 @@ describe('System Layer', () => {
 
   // ===== Transport notifications (builders) =====
 
-  it('transport notification builders produce valid JSON-RPC', () => {
-    const core = setup()
-    const t = core.transport
+  it('transport notification builders produce valid JSON-RPC', async () => {
+    const core = await setup()
+    const t = core.protocol
 
     const n1 = t.notifyToolsChanged()
     assert.equal(n1.jsonrpc, '2.0')

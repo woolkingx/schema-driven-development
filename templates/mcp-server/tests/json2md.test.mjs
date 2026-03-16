@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { json2md } from '../core/json2md.mjs'
+import { json2md } from '../server/json2md.mjs'
 
 describe('json2md', () => {
   it('null returns empty string', () => {

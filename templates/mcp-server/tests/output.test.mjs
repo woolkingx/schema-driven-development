@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
-import { createCore } from '../project/core.mjs'
+import { createCore } from './helper.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const configDir = join(__dirname, '..', 'project', 'config')
@@ -12,8 +12,8 @@ const testOutputDir = join(__dirname, '..', '.test-output')
 
 let currentCore = null
 
-function setup(overrides = {}) {
-  currentCore = createCore({ configDir, overrides })
+async function setup(overrides = {}) {
+  currentCore = await createCore({ configDir, overrides })
   return currentCore
 }
 
@@ -42,14 +42,14 @@ describe('Output Formats', () => {
   // ===== JSON format =====
 
   it('format=json returns raw JSON object', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await callGreet(core, 'json')
     const data = JSON.parse(res.result.content[0].text)
     assert.equal(data.message, 'Hello, Test!')
   })
 
   it('format=json echo returns structured data', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await callEcho(core, 'json', 'world')
     const data = JSON.parse(res.result.content[0].text)
     assert.equal(data.text, 'world')
@@ -60,7 +60,7 @@ describe('Output Formats', () => {
   // ===== MD format =====
 
   it('format=md returns Markdown with bold keys', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await callGreet(core, 'md')
     const text = res.result.content[0].text
     assert.ok(text.includes('**message**'))
@@ -68,7 +68,7 @@ describe('Output Formats', () => {
   })
 
   it('format=md echo includes all fields', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await callEcho(core, 'md', 'test')
     const text = res.result.content[0].text
     assert.ok(text.includes('**text**'))
@@ -79,7 +79,7 @@ describe('Output Formats', () => {
   // ===== File format =====
 
   it('format=file writes JSON to disk and returns path', async () => {
-    const core = setup({ output: { fileDir: testOutputDir } })
+    const core = await setup({ output: { fileDir: testOutputDir } })
     const res = await callGreet(core, 'file')
     const data = JSON.parse(res.result.content[0].text)
     assert.ok(data.saved, 'should return file path')
@@ -91,7 +91,7 @@ describe('Output Formats', () => {
   })
 
   it('format=file with fileFormat=md writes Markdown', async () => {
-    const core = setup({ output: { fileDir: testOutputDir, fileFormat: 'md' } })
+    const core = await setup({ output: { fileDir: testOutputDir, fileFormat: 'md' } })
     const res = await callGreet(core, 'file')
     const data = JSON.parse(res.result.content[0].text)
     assert.ok(data.saved.endsWith('.md'))
@@ -100,7 +100,7 @@ describe('Output Formats', () => {
   })
 
   it('format=file uses naming pattern', async () => {
-    const core = setup({
+    const core = await setup({
       output: { fileDir: testOutputDir, fileNamePattern: '{category}_{action}_{ts}' }
     })
     const res = await callEcho(core, 'file', 'naming')
@@ -111,7 +111,7 @@ describe('Output Formats', () => {
   // ===== Global default =====
 
   it('global format=json applies to all actions', async () => {
-    const core = setup({ output: { format: 'json' } })
+    const core = await setup({ output: { format: 'json' } })
     // Call without per-request format override
     const res = await core.handle({
       jsonrpc: '2.0', method: 'tools/call', id: 1,
@@ -122,7 +122,7 @@ describe('Output Formats', () => {
   })
 
   it('per-request format overrides global', async () => {
-    const core = setup({ output: { format: 'json' } })
+    const core = await setup({ output: { format: 'json' } })
     const res = await callGreet(core, 'md')
     const text = res.result.content[0].text
     assert.ok(text.includes('**message**'), 'per-request md should override global json')
@@ -131,7 +131,7 @@ describe('Output Formats', () => {
   // ===== Action list format =====
 
   it('no action with format=json returns JSON list', async () => {
-    const core = setup()
+    const core = await setup()
     const res = await core.handle({
       jsonrpc: '2.0', method: 'tools/call', id: 1,
       params: { name: 'example', arguments: { format: 'json' } }
@@ -143,7 +143,7 @@ describe('Output Formats', () => {
   })
 
   it('no action with format=file writes action list to disk', async () => {
-    const core = setup({ output: { fileDir: testOutputDir } })
+    const core = await setup({ output: { fileDir: testOutputDir } })
     const res = await core.handle({
       jsonrpc: '2.0', method: 'tools/call', id: 1,
       params: { name: 'example', arguments: { format: 'file' } }
